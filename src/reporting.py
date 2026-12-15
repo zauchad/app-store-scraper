@@ -633,3 +633,24 @@ def recent_release_notes_df(genre_id: int, limit: int = 10) -> pd.DataFrame:
             for a in apps
         ]
     return pd.DataFrame(records)
+
+
+def wtp_for_store(country: str = "us"):
+    """Willingness-to-pay mining over every tracked app (all categories)."""
+    from src.analysis.wtp import mine_wtp
+
+    return mine_wtp(country=country)
+
+
+def wtp_for_category(genre_id: int, country: str = "us"):
+    """Willingness-to-pay mining scoped to one category."""
+    from src.analysis.wtp import mine_wtp
+
+    return mine_wtp(genre_id=genre_id, country=country)
+
+
+def wtp_for_apps(app_ids: List[int], country: str = "us"):
+    """Willingness-to-pay mining scoped to an explicit competitor set."""
+    from src.analysis.wtp import mine_wtp
+
+    return mine_wtp(app_ids=app_ids, country=country)

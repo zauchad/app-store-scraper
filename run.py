@@ -7,6 +7,7 @@ Examples:
     python run.py deep-dive            # Level 2: LLM insights for top-K niches
     python run.py deep-dive --genre 6013
     python run.py all                  # scan + deep-dive (full daily job)
+    python run.py wtp                  # who already pays and is unhappy (report)
 """
 from __future__ import annotations
 
@@ -117,6 +118,12 @@ def main(argv=None) -> int:
                       help="Theme/context for --generate (e.g. 'habit tracking')")
     p_kw.add_argument("--genre", type=int, default=None, help="Category genre id")
     p_kw.add_argument("--n", type=int, default=15, help="How many keywords to generate")
+
+    p_wtp = sub.add_parser("wtp", help="Willingness-to-pay report (who pays and is unhappy)")
+    p_wtp.add_argument("--genre", type=int, default=None, help="Category genre id")
+    p_wtp.add_argument("--top", type=int, default=20, help="How many target apps to list")
+    p_wtp.add_argument("--out", type=str, default=None, help="Output .md path")
+    p_wtp.add_argument("--country", type=str, default="us")
 
     args = parser.parse_args(argv)
 
@@ -261,6 +268,14 @@ def main(argv=None) -> int:
                 r.term, r.opportunity_score, r.contestability,
                 r.num_mega_incumbents, r.num_strong_incumbents, r.quality_gap_score,
             )
+        return 0
+
+    if args.command == "wtp":
+        from src.pipeline.wtp_report import run_wtp_report
+
+        path = run_wtp_report(genre_id=args.genre, top=args.top, out=args.out,
+                              country=args.country)
+        print(path.read_text(encoding="utf-8"))
         return 0
 
     parser.print_help()
