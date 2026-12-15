@@ -62,11 +62,35 @@ def init_db() -> None:
     forcing you to drop your data on every model change.
     """
     engine = get_engine()
-    Base.metadata.create_all(engine)
+    _create_all_with_retry(engine)
     _add_missing_columns(engine)
     _widen_bigint_columns(engine)
     _backfill_country_column(engine)
     logger.info("Schema ensured (%d tables)", len(Base.metadata.tables))
+
+
+def _create_all_with_retry(engine: Engine, attempts: int = 4) -> None:
+    """create_all that survives parallel jobs creating the same new table.
+
+    The daily workflow runs several jobs at once; two CREATE TABLE for the same
+    new table collide in Postgres (UniqueViolation on pg_type, seen 2026-12-15).
+    On retry create_all sees the table and skips it. Advisory locks are not an
+    option behind Supabase's transaction pooler.
+    """
+    import time
+
+    from sqlalchemy.exc import IntegrityError, ProgrammingError
+
+    for attempt in range(1, attempts + 1):
+        try:
+            Base.metadata.create_all(engine)
+            return
+        except (IntegrityError, ProgrammingError) as exc:
+            if attempt == attempts:
+                raise
+            logger.warning("Schema create collided with another job (%s), retrying",
+                           type(exc.orig).__name__ if hasattr(exc, "orig") else exc)
+            time.sleep(2.0 * attempt)
 
 
 def _add_missing_columns(engine: Engine) -> None:
