@@ -109,6 +109,9 @@ def page_insights() -> None:
         "Dane zbiera codzienny skan (GitHub) — lista nisz uzupełnia się w ciągu tygodnia."
     )
     cc = _country()
+    if _locked():
+        _teaser(cc)
+        return
     tabs = st.tabs(["📋 Propozycje nisz", "📈 Rosnące frazy", "🌍 Luki w krajach",
                     "⚡ Ruchy konkurencji", "💰 Ile zarabia top"])
     with tabs[0]:
@@ -121,6 +124,32 @@ def page_insights() -> None:
         _tab_momentum(cc)
     with tabs[4]:
         _tab_revenue(cc)
+
+
+FREE_TEASER_ROWS = 3
+
+
+def _locked() -> bool:
+    """Pro-only page when monetization is on (same rule as Start / Radar)."""
+    from dashboard.billing_ui import _pro_access
+    from src.billing.credits import monetization_active
+
+    return monetization_active() and not _pro_access()
+
+
+def _teaser(cc: str) -> None:
+    from dashboard.billing_ui import render_radar_pro_upsell
+
+    df, _ = _shortlist(cc)
+    st.info("🔒 Propozycje nisz, rosnące frazy, luki w krajach, ruchy konkurencji i "
+            "szacunek przychodów — w planie **Pro**.")
+    if not df.empty:
+        st.markdown("**Przykład — 3 propozycje z tego tygodnia:**")
+        st.dataframe(pd.DataFrame({
+            "Fraza": df["term"].head(FREE_TEASER_ROWS),
+            "Kategoria": df["genre"].head(FREE_TEASER_ROWS).map(_genre_pl)}),
+            hide_index=True, width="stretch")
+    render_radar_pro_upsell(hidden=max(1, len(df) - FREE_TEASER_ROWS), kind="propozycji")
 
 
 # --------------------------------------------------------------------------- #

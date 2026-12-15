@@ -124,3 +124,19 @@ def test_keyword_niche_key_with_spaces_is_url_safe(paywall_env):
     )
     assert " " not in url
     assert "sleep%20tracker" in url
+
+
+INSIGHTS_SCRIPT = """
+from dashboard.insights_page import page_insights
+page_insights()
+"""
+
+
+def test_insights_page_is_pro_only(paywall_env):
+    at = AppTest.from_string(INSIGHTS_SCRIPT, default_timeout=60)
+    at.session_state["auth_user"] = _user().id
+    at.run()
+    assert not at.exception, at.exception
+    assert len(at.tabs) == 0                       # no premium tabs rendered
+    assert any("Pro" in i.value for i in at.info)
+    assert all(len(d.value) <= 3 for d in at.dataframe)
