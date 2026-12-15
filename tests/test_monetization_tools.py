@@ -141,3 +141,18 @@ def test_suggest_price_respects_review_ceiling():
 def test_ladder_is_ordered():
     assert [s.n for s in LADDER] == list(range(1, len(LADDER) + 1))
     assert all(s.go and s.trap for s in LADDER)
+
+
+def test_normalize_db_url_maps_to_installed_driver(monkeypatch):
+    import importlib.util
+    from src.config import normalize_db_url
+
+    real = importlib.util.find_spec
+    monkeypatch.setattr(importlib.util, "find_spec",
+                        lambda name, *a: None if name == "psycopg" else real(name, *a))
+    tail = "u:p@h:5432/db?sslmode=require"
+    assert normalize_db_url(f"postgresql+psycopg://{tail}") == f"postgresql+psycopg2://{tail}"
+    assert normalize_db_url(f"postgres://{tail}") == f"postgresql+psycopg2://{tail}"
+    assert normalize_db_url(f"postgresql://{tail}") == f"postgresql+psycopg2://{tail}"
+    assert normalize_db_url(f"postgresql+psycopg2://{tail}") == f"postgresql+psycopg2://{tail}"
+    assert normalize_db_url("sqlite:///x.db") == "sqlite:///x.db"

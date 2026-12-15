@@ -18,6 +18,25 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT_DIR / "data"
 
 
+def normalize_db_url(url: str) -> str:
+    """Map Postgres URLs onto the installed driver (psycopg2-binary).
+
+    Supabase and many guides hand out `postgres://...` or
+    `postgresql+psycopg://...` (psycopg 3). Only psycopg2 is in
+    requirements.txt, so those URLs crashed the daily scan with
+    "No module named 'psycopg'". Rewrite them unless psycopg 3 is installed.
+    """
+    import importlib.util
+
+    if url.startswith("postgres://"):
+        url = "postgresql://" + url[len("postgres://"):]
+    if url.startswith("postgresql+psycopg://") and importlib.util.find_spec("psycopg") is None:
+        url = "postgresql+psycopg2://" + url[len("postgresql+psycopg://"):]
+    if url.startswith("postgresql://"):
+        url = "postgresql+psycopg2://" + url[len("postgresql://"):]
+    return url
+
+
 class Settings(BaseSettings):
     """Typed settings loaded from the environment / .env file."""
 
@@ -156,7 +175,7 @@ class Settings(BaseSettings):
     def resolved_database_url(self) -> str:
         """Return a usable DB URL, falling back to a local SQLite file."""
         if self.database_url.strip():
-            return self.database_url.strip()
+            return normalize_db_url(self.database_url.strip())
         DATA_DIR.mkdir(parents=True, exist_ok=True)
         return f"sqlite:///{DATA_DIR / 'market_intel.db'}"
 
