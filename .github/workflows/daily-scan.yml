@@ -20,10 +20,17 @@ on:
   schedule:
     # 05:10 UTC daily (charts refresh overnight). Adjust as you like.
     - cron: "10 5 * * *"
-  workflow_dispatch: {}  # allow manual "Run workflow" button
+  workflow_dispatch:  # manual "Run workflow" button
+    inputs:
+      only:
+        description: "Run everything, or only the insights job (trends, shortlist, gaps)"
+        type: choice
+        options: [all, insights]
+        default: all
 
 concurrency:
-  group: daily-market-scan
+  # An insights-only rerun may overlap a full run (different tables).
+  group: daily-market-scan-${{ inputs.only || 'all' }}
   cancel-in-progress: false
 
 env:
@@ -54,6 +61,7 @@ env:
 
 jobs:
   scan:
+    if: ${{ inputs.only != 'insights' }}
     runs-on: ubuntu-latest
     timeout-minutes: 55
     steps:
@@ -76,7 +84,7 @@ jobs:
 
   enrich:
     needs: scan
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && inputs.only != 'insights' }}
     runs-on: ubuntu-latest
     timeout-minutes: 55
     steps:
@@ -137,7 +145,7 @@ jobs:
 
   digest:
     needs: [scan, enrich, insights]
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && inputs.only != 'insights' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

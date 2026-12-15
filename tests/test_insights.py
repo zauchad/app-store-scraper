@@ -195,3 +195,21 @@ def test_search_throttle_spacing(monkeypatch):
     t.interval = 5.0
     t.wait(); t.wait()
     assert sleeps and sleeps[-1] == pytest.approx(5.0)
+
+
+def test_init_db_retries_when_a_parallel_job_creates_the_same_table(monkeypatch):
+    from sqlalchemy.exc import IntegrityError
+
+    from src.db import session as sess
+
+    calls = {"n": 0}
+
+    def flaky(engine):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise IntegrityError("CREATE TABLE x", {}, Exception("pg_type_typname_nsp_index"))
+
+    monkeypatch.setattr(sess.Base.metadata, "create_all", flaky)
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    sess._create_all_with_retry(object())
+    assert calls["n"] == 2
