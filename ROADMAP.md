@@ -15,6 +15,7 @@ zanim napiszesz kod”). Zasada: każda nowa funkcja ma skracać drogę od
 | Cenniki | Ceny zakupów w apce, pełny histogram ocen i pozycja w rankingu ze stron App Store (raz w tygodniu na apkę) | `src/scraper/store_page.py`, `python run.py pricing` |
 | Benchmarki | RevenueCat / Adapty 2026, AppTweak (Apple Ads 2025): konwersja, ceny, przychód na instalację, koszt instalacji | `src/analysis/benchmarks.py` |
 | Kto zapłaci? | Gotowość do zapłaty z recenzji: 8 sygnałów, ceny z recenzji, „zagrania”, lista życzeń, przejścia do konkurencji | `src/analysis/wtp.py`, `python run.py wtp` |
+| Głos ludzi | **Hacker News** zamiast Reddita (darmowe, bez klucza): wątki Ask HN, premiery Show HN, komentarze z prośbą o narzędzie | `src/scraper/hn_demand.py` |
 | Apple Ads | **Nowe Apple Ads Platform API** (zamiast v5, które kończy się 26.01.2027): oficjalna popularność 1–100 w wyszukiwarce fraz i mikro-niszach, top frazy w kategorii | `src/scraper/apple_ads.py` |
 | Poprawki | Brakujący import w codziennym skanie; sterownik bazy dla `DATABASE_URL` w stylu psycopg; zabezpieczenia (markdown, CSV, paywall) | `src/pipeline/daily_scan.py`, `src/config.py` |
 

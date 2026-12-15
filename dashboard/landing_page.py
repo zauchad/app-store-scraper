@@ -206,7 +206,7 @@ def render_landing_page() -> None:
             "Mikro-nisze",
             "1 kredyt · na zawsze",
             "Long-tail poniżej top-chartów: geo-radar, popyt z autocomplete, "
-            "Reddit, pełna lista konkurentów pod frazą.",
+            "Hacker News, pełna lista konkurentów pod frazą.",
             "Free: ranking · Paid: deep-dive",
         ),
     ]
