@@ -23,6 +23,14 @@ jobs:
       TOP_N_APPS: ${{ vars.TOP_N_APPS || '50' }}
       MARKETING_BUDGET_PLN: ${{ vars.MARKETING_BUDGET_PLN || '7500' }}
       DEEP_DIVE_TOP_K: ${{ vars.DEEP_DIVE_TOP_K || '5' }}
+      # Official search popularity (optional, free Apple Ads account).
+      # ASA_PRIVATE_KEY holds the PEM text itself. Unset -> free proxy.
+      VOLUME_PROVIDER: ${{ vars.VOLUME_PROVIDER || 'proxy' }}
+      ASA_CLIENT_ID: ${{ secrets.ASA_CLIENT_ID }}
+      ASA_TEAM_ID: ${{ secrets.ASA_TEAM_ID }}
+      ASA_KEY_ID: ${{ secrets.ASA_KEY_ID }}
+      ASA_ORG_ID: ${{ secrets.ASA_ORG_ID }}
+      ASA_PRIVATE_KEY: ${{ secrets.ASA_PRIVATE_KEY }}
       # Digest delivery (optional - configure whichever you use):
       SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
       SMTP_HOST: ${{ secrets.SMTP_HOST }}

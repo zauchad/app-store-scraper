@@ -429,8 +429,7 @@ konfiguracja — zero zmian w kodzie pipeline'u/dashboardu.
 
 ## Roadmap
 
-Zobacz [ROADMAP.md](ROADMAP.md) — zrobione, priorytety (m.in. migracja Apple
-Ads API przed **26.01.2027**), dalsze kroki i znane problemy.
+Zobacz [ROADMAP.md](ROADMAP.md) — zrobione, priorytety, dalsze kroki i znane problemy.
 
 ## Monetyzacja
 
@@ -487,14 +486,36 @@ Narzędzie pobiera podpowiedzi App Store (fraza + a…z), ocenia konkurencję w 
 oceniani liderzy), odfiltrowuje wyszukiwania marek i układa gotowy tytuł (30),
 podtytuł (30) i pole słów kluczowych (100 znaków) bez powtórzeń
 (`src/analysis/keyword_finder.py`). Popularność to przybliżenie z kolejności
-podpowiedzi, nie liczba wyszukiwań.
+podpowiedzi albo — z Apple Ads — oficjalna wartość 1–100 (niżej).
 
-### Prawdziwa popularność fraz z Apple Ads (opcjonalnie)
+### Oficjalna popularność fraz z Apple Ads (opcjonalnie, darmowe)
 
-- **Ręcznie (bez API):** konto Apple Ads *Advanced* → szkic kampanii Search
-  Results (nie uruchamiaj) → krok słów kluczowych pokazuje popularność.
-- **Przez API:** wymaga **osobnego konta Apple** zaproszonego z rolą *API
-  Account Read Only* (właściciel konta nie może korzystać z API sam), klucza
-  EC P-256 (`openssl ecparam -genkey -name prime256v1 -noout -out private-key.pem`,
-  klucz trzymaj poza repo) i zmiennych `ASA_*` w `.env`. Stare API przestaje
-  działać **26.01.2027** — migracja jest w [ROADMAP.md](ROADMAP.md).
+Zweryfikowane 2026-12-15: nowe **Apple Ads Platform API**
+(`api.ads.apple.com/v1`, `src/scraper/apple_ads.py`) zwraca oficjalną
+popularność **1–100** bez żadnych wydatków na reklamy. Ograniczenie: Apple
+publikuje tylko **~500 najczęściej wyszukiwanych fraz na kategorię i kraj**
+(najniższe ≈ 48–56/100). Fraza spoza listy jest więc rzadziej wyszukiwana —
+wyszukiwarka fraz pokazuje ją jako „< ~50” i skaluje przybliżenie z podpowiedzi
+w dół. Podpowiedzi słów kluczowych Apple działają dopiero dla Twojej własnej
+opublikowanej apki.
+
+Konfiguracja:
+
+1. Konto Apple Ads **Advanced** (Basic nie ma API).
+2. *User Management* → zaproś **osobne konto Apple** z rolą *API Account Read
+   Only* (właściciel konta nie może sam używać API; zaproszony e-mail musi być
+   głównym adresem tego konta Apple).
+3. Klucz EC P-256, trzymany **poza repo**:
+   `openssl ecparam -genkey -name prime256v1 -noout -out private-key.pem` i
+   `openssl ec -in private-key.pem -pubout -out public-key.pem`. Jako użytkownik
+   API: *Account Settings → API* → wklej klucz publiczny.
+4. W `.env`: `ASA_CLIENT_ID`, `ASA_TEAM_ID`, `ASA_KEY_ID`, `ASA_ORG_ID` (ID
+   konta), `ASA_PRIVATE_KEY` (ścieżka do `.pem`) i `VOLUME_PROVIDER=asa`.
+5. (CI, opcjonalnie) sekrety repo `ASA_*` — `ASA_PRIVATE_KEY` jako treść PEM — i
+   zmienna `VOLUME_PROVIDER=asa`.
+
+Efekt: kolumna **Apple (1–100)** w wyszukiwarce fraz, lista **najczęściej
+wyszukiwanych fraz w kategorii** na stronie Start oraz oficjalna popularność w
+mikro-niszach. Każdy błąd API → cichy powrót do darmowego przybliżenia.
+Bez API: popularność widać też ręcznie w kroku słów kluczowych szkicu kampanii
+(nie uruchamiaj jej).

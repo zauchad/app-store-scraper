@@ -119,7 +119,7 @@ def page_start() -> None:
     else:
         _render_targets(meta["wtp"], gid)
         st.divider()
-    _render_keyword_finder(cc)
+    _render_keyword_finder(cc, gid)
     st.divider()
     _render_ladder(card)
     _render_footer(meta)
@@ -266,12 +266,13 @@ def _find_terms(seed: str, brand: str, country: str) -> FinderResult:
 _STATUS_LABEL = {"green": "🟢 bierz", "yellow": "🟡 może", "red": "🔴 trudna"}
 
 
-def _render_keyword_finder(cc: str) -> None:
+def _render_keyword_finder(cc: str, gid: int) -> None:
     st.markdown("#### Jakie frazy wpisują ludzie? (App Store SEO)")
     st.caption("Wpisz 1–2 słowa opisujące, co robi Twoja apka (po angielsku, np. "
                "„invoice”, „habit tracker”). Sprawdzimy podpowiedzi App Store, kto dziś "
                "wygrywa każdą frazę i ułożymy gotowy tytuł, podtytuł i słowa kluczowe. "
                "Ok. 10 sekund, bez klucza API.")
+    _render_top_terms(gid, cc)
     with st.form("kw_finder", border=False):
         a, b, c = st.columns([3, 2, 1], vertical_alignment="bottom")
         seed = a.text_input("Czym zajmuje się apka?", placeholder="np. habit tracker",
@@ -319,6 +320,9 @@ def _render_keyword_finder(cc: str) -> None:
         "Ocena": [_STATUS_LABEL[t.status] if not t.branded else "⚪ marka" for t in rows],
         "Szansa": [t.opportunity for t in rows],
         "Popularność": [t.popularity for t in rows],
+        "Apple (1–100)": [(str(t.apple_popularity) if t.apple_popularity is not None
+                           else ("< ~50" if t.popularity_source == "apple-unlisted" else "—"))
+                          for t in rows],
         "Typowy rywal (ocen)": [t.median_ratings for t in rows],
         "Fraza w tytule (top 10)": [f"{t.title_matches}/10" for t in rows],
         "Lider": [t.top_apps[0]["name"] if t.top_apps else "—" for t in rows],
@@ -330,10 +334,55 @@ def _render_keyword_finder(cc: str) -> None:
                  "lub słabo oceniani."),
         "Popularność": st.column_config.ProgressColumn(
             "Popularność", min_value=0, max_value=1, format="%.2f",
-            help="Przybliżenie z kolejności podpowiedzi App Store (nie liczba wyszukiwań)."),
+            help="Oficjalna popularność Apple (gdy podłączone Apple Ads) albo "
+                 "przybliżenie z kolejności podpowiedzi App Store."),
+        "Apple (1–100)": st.column_config.TextColumn(
+            "Apple (1–100)",
+            help="Oficjalna popularność z Apple Ads. Apple publikuje tylko ~500 "
+                 "najczęściej wyszukiwanych fraz na kategorię — „< ~50” znaczy, że "
+                 "fraza jest rzadziej wyszukiwana (typowe dla długiego ogona)."),
     })
+    if res.apple_data:
+        st.caption("✅ Popularność z **Apple Ads** (oficjalna, ostatni pełny tydzień).")
+    else:
+        st.caption("Popularność przybliżona z podpowiedzi App Store. Podłącz Apple Ads "
+                   "(zmienne ASA_* w .env), żeby dostać oficjalne wartości.")
     n_green = sum(1 for t in good if t.status == "green")
     st.caption(
         f"Sprawdzono {len(res.terms)} z {res.n_candidates} podpowiedzi. "
         f"{n_green} fraz 🟢 — zacznij od nich: to długi ogon, w którym nowa apka może "
         "wejść do top 10. Ogólne frazy (🔴) zostaw na później, gdy apka zbierze oceny.")
+
+
+@st.cache_data(ttl=86_400, show_spinner=False)
+def _top_terms(gid: int, country: str) -> list:
+    from src.scraper.apple_ads import get_client
+
+    client = get_client()
+    if client is None:
+        return []
+    try:
+        return [(t.term, t.popularity) for t in client.top_terms(gid, country, limit=60)]
+    except Exception:  # noqa: BLE001 - optional enrichment
+        return []
+
+
+def _render_top_terms(gid: int, cc: str) -> None:
+    from src.scraper.apple_ads import GENRE_MAP, is_configured
+
+    if not is_configured() or gid not in GENRE_MAP:
+        return
+    with st.expander("💡 Najczęściej wyszukiwane frazy w tej kategorii (Apple Ads)"):
+        terms = _top_terms(gid, cc)
+        if not terms:
+            st.caption("Apple Ads nie zwróciło danych dla tej kategorii.")
+            return
+        st.caption("Oficjalna popularność 1–100, ostatni pełny tydzień. Dużo tu nazw "
+                   "marek (ludzie szukają konkretnej apki) — szukaj fraz opisujących "
+                   "zadanie, np. „calorie tracker”. To głowa rynku — "
+                   "użyj słowa stąd jako punktu startu poniżej, a wyszukiwarka znajdzie "
+                   "długi ogon, w którym nowa apka ma szansę.")
+        st.dataframe(pd.DataFrame(terms, columns=["Fraza", "Popularność"]),
+                     hide_index=True, width="stretch", height=280,
+                     column_config={"Popularność": st.column_config.ProgressColumn(
+                         "Popularność", min_value=0, max_value=100, format="%d")})

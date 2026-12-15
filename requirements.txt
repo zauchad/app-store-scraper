@@ -31,5 +31,5 @@ extra-streamlit-components>=0.1.71
 pytest>=8.0
 
 # Optional - Apple Ads search-popularity provider (VOLUME_PROVIDER=asa):
-# PyJWT>=2.8
-# cryptography>=42
+PyJWT>=2.8
+cryptography>=42

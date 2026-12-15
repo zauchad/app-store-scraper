@@ -31,7 +31,7 @@ the features below were built. Status as of 2026-12-15:
 |---|---|---|
 | 1 | In-app purchase price lists from App Store product pages | ✅ Done: `src/scraper/store_page.py`, `python run.py pricing` |
 | 2 | Revenue bands for free apps with IAP | ⏳ Planned, see [ROADMAP](../../ROADMAP.md) |
-| 3 | Migrate Apple Ads provider to the new API (old one ends **26 Jan 2027**) | ⏳ Planned. Needs a second Apple Account with an API role |
+| 3 | Migrate Apple Ads provider to the new API (old one ends **26 Jan 2027**) | ✅ Done: `src/scraper/apple_ads.py` (popularity in finder, micro-niches, top terms per category) |
 | 4 | Category benchmark tables + unit economics | ✅ Done: `src/analysis/benchmarks.py`, Start page |
 | 5 | Plan-mix classifier (weekly / monthly / annual) | 🟡 Partial: plan style inferred from IAP names and price ratios |
 | 6 | Google Play cross-check | ⏳ Planned |
@@ -44,7 +44,11 @@ the features below were built. Status as of 2026-12-15:
 
 Corrections since the report:
 - The legacy review RSS (`itunes.apple.com/{cc}/rss/customerreviews/...`) **returned review text** during testing in December 2026 (22k reviews collected). It is still best-effort.
-- Apple Ads API access requires inviting a **separate Apple Account** with an API role; the account owner cannot use the API directly. Manual alternative: popularity is visible in the keyword step of a draft (unlaunched) Advanced campaign.
+- Apple Ads API access requires inviting a **separate Apple Account** with an API role; the account owner cannot use the API directly.
+- Verified live on 2026-12-15 (the report could not confirm these):
+  - The popularity endpoint (`POST https://api.ads.apple.com/v1/insights/apps/search-term-popularity/query` with header `X-AP-Context: adAccountId=<id>`) works on a free account with **no ad spend**.
+  - It covers only about the **top 500 terms per genre and country**; the lowest listed popularity is about 48–56. Long-tail terms are not listed.
+  - Keyword suggestions require the advertiser's **own** app, so competitors' apps can't be used.
 
 Limitations: vendor benchmarks skew toward iOS subscription apps that use those
 vendors; revenue estimates for individual small apps are unreliable (±50% or

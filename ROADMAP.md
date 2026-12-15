@@ -15,20 +15,17 @@ zanim napiszesz kod”). Zasada: każda nowa funkcja ma skracać drogę od
 | Cenniki | Ceny zakupów w apce, pełny histogram ocen i pozycja w rankingu ze stron App Store (raz w tygodniu na apkę) | `src/scraper/store_page.py`, `python run.py pricing` |
 | Benchmarki | RevenueCat / Adapty 2026, AppTweak (Apple Ads 2025): konwersja, ceny, przychód na instalację, koszt instalacji | `src/analysis/benchmarks.py` |
 | Kto zapłaci? | Gotowość do zapłaty z recenzji: 8 sygnałów, ceny z recenzji, „zagrania”, lista życzeń, przejścia do konkurencji | `src/analysis/wtp.py`, `python run.py wtp` |
-| Poprawki | Brakujący import w codziennym skanie; zabezpieczenia (markdown, CSV, paywall) | `src/pipeline/daily_scan.py` |
+| Apple Ads | **Nowe Apple Ads Platform API** (zamiast v5, które kończy się 26.01.2027): oficjalna popularność 1–100 w wyszukiwarce fraz i mikro-niszach, top frazy w kategorii | `src/scraper/apple_ads.py` |
+| Poprawki | Brakujący import w codziennym skanie; sterownik bazy dla `DATABASE_URL` w stylu psycopg; zabezpieczenia (markdown, CSV, paywall) | `src/pipeline/daily_scan.py`, `src/config.py` |
 
-## 🔥 Teraz (do 26 stycznia 2027)
+## 🔥 Teraz
 
-1. **Migracja Apple Ads na nowe API.** Stare API (Campaign Management v5)
-   przestaje działać **26.01.2027**. Przepisać `AsaVolumeProvider` na nowe
-   endpointy popularności i podpowiedzi fraz; dodać „top frazy w kategorii”
-   jako źródło mikro-nisz.
-   - Wymaga: drugiego konta Apple z rolą *API Account Read Only*
-     (właściciel konta nie może sam korzystać z API).
-   - Klucz jest już wygenerowany lokalnie (poza repo).
-   - Nie porównywać popularności sprzed i po październiku 2025.
-2. **Popularność z Apple w wyszukiwarce fraz.** Gdy API działa — zastąpić
-   przybliżenie z podpowiedzi prawdziwym wynikiem 5–100.
+1. **Przywrócić codzienny skan w CI.** Kod jest naprawiony (sterownik bazy), ale
+   Supabase odrzuca połączenie („tenant/user not found”) — projekt jest
+   prawdopodobnie wstrzymany. Przywrócić projekt lub zaktualizować sekret
+   `DATABASE_URL`, potem ręcznie uruchomić *Daily Market Scan*.
+2. (opcjonalnie) Sekrety `ASA_*` w GitHub, żeby skan w CI też miał oficjalną
+   popularność fraz.
 
 ## ⏭️ Dalej (Q1 2027)
 
@@ -73,8 +70,10 @@ zanim napiszesz kod”). Zasada: każda nowa funkcja ma skracać drogę od
 - Lokalnie Python 3.15, CI na 3.11; ostrzeżenia `datetime.utcnow()`
   (przestarzałe) w kilku modułach.
 - Nieużywany import `NEWCOMER_MAX_AGE_DAYS` w `src/reporting.py`.
-- `PyJWT` / `cryptography` są zakomentowane w `requirements.txt` — potrzebne
-  dopiero dla Apple Ads API.
+- Apple Ads publikuje popularność tylko dla ~500 fraz na kategorię; długi
+  ogon ma tylko przybliżenie. Podpowiedzi słów kluczowych Apple wymagają
+  własnej opublikowanej apki.
+- Codzienny skan w CI nie działa, dopóki baza Supabase jest niedostępna.
 - Strony App Store i podpowiedzi to nieudokumentowane źródła — mogą się zmienić
   bez ostrzeżenia; regulamin Apple ogranicza automatyzację (stąd niski wolumen
   i cache).
@@ -85,7 +84,6 @@ Narzędzie jest środkiem, nie celem. Kolejność kroków jest na stronie
 **Jak zacząć**; skrót:
 
 1. Wybierz 1 niszę na stronie Start (werdykt TESTUJ lub OSTROŻNIE + wąska fraza).
-2. Wyszukiwarka fraz → 5–10 fraz 🟢; ręcznie sprawdź popularność w szkicu
-   kampanii Apple Ads.
+2. Wyszukiwarka fraz → 5–10 fraz 🟢 (z oficjalną popularnością Apple).
 3. 10 rozmów z ludźmi z problemem → landing z ceną → przedsprzedaż.
 4. Wąskie MVP z twardym paywallem; strona w App Store wg checklisty; tydzień startu.
