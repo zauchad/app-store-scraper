@@ -62,7 +62,8 @@ class RssReviewProvider(ReviewProvider):
         self._client = ItunesClient(country=country)
 
     def fetch(self, app_id: int, max_reviews: int) -> List[ReviewRecord]:
-        pages = max(1, min(settings.review_pages_per_app, 10))
+        # 50 reviews per RSS page: never fetch more pages than we keep.
+        pages = max(1, min(settings.review_pages_per_app, 10, -(-max_reviews // 50)))
         items = self._client.reviews(app_id, pages=pages)
         out = [
             ReviewRecord(

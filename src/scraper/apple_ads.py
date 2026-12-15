@@ -38,6 +38,26 @@ MAX_TERMS_PER_CALL = 100
 
 # Our App Store genre ids -> Apple Ads genre enum (15 values; some of our
 # categories have no Apple Ads counterpart).
+APPLE_GENRES = ("BUSINESS", "EDUCATION", "ENTERTAINMENT", "FINANCE", "FOOD_DRINK",
+                "GAMES", "HEALTH_FITNESS", "LIFESTYLE", "NEW_PUBLICATION", "PHOTO_VIDEO",
+                "PRODUCTIVITY_UTILITIES", "SHOPPING", "SOCIAL_NETWORKING", "SPORTS",
+                "TRAVEL")
+GENRE_LABEL_PL = {
+    "BUSINESS": "Biznes", "EDUCATION": "Edukacja", "ENTERTAINMENT": "Rozrywka",
+    "FINANCE": "Finanse", "FOOD_DRINK": "Jedzenie", "GAMES": "Gry",
+    "HEALTH_FITNESS": "Zdrowie i fitness", "LIFESTYLE": "Styl życia",
+    "NEW_PUBLICATION": "Wiadomości", "PHOTO_VIDEO": "Foto i wideo",
+    "PRODUCTIVITY_UTILITIES": "Produktywność i narzędzia", "SHOPPING": "Zakupy",
+    "SOCIAL_NETWORKING": "Społeczności", "SPORTS": "Sport", "TRAVEL": "Podróże",
+}
+# Apple genre -> one representative App Store genre id (for search filters).
+APPLE_TO_GENRE_ID = {
+    "BUSINESS": 6000, "EDUCATION": 6017, "ENTERTAINMENT": 6016, "FINANCE": 6015,
+    "FOOD_DRINK": 6023, "GAMES": 6014, "HEALTH_FITNESS": 6013, "LIFESTYLE": 6012,
+    "NEW_PUBLICATION": 6009, "PHOTO_VIDEO": 6008, "PRODUCTIVITY_UTILITIES": 6007,
+    "SHOPPING": 6024, "SOCIAL_NETWORKING": 6005, "SPORTS": 6004, "TRAVEL": 6003,
+}
+
 GENRE_MAP: Dict[int, str] = {
     6000: "BUSINESS", 6017: "EDUCATION", 6016: "ENTERTAINMENT", 6015: "FINANCE",
     6023: "FOOD_DRINK", 6014: "GAMES", 6013: "HEALTH_FITNESS", 6012: "LIFESTYLE",
@@ -169,6 +189,24 @@ class AppleAdsClient:
                                             int(r.get("rankInGenre") or 0),
                                             str(r.get("week") or week[0]))
         return out
+
+    def history(self, genre: str, country: str, start: date, end: date,
+                page_size: int = 1000) -> List[dict]:
+        """All weekly rows for one Apple genre and country between two Sundays.
+
+        Apple keeps 60+ weeks; several weeks fit in one paginated query.
+        """
+        filters = [{"field": "countryOrRegion", "operator": "EQUALS", "value": country.upper()},
+                   {"field": "genre", "operator": "EQUALS", "value": genre}]
+        week = (start, end + timedelta(days=6))
+        out: List[dict] = []
+        offset = 0
+        while True:
+            rows = self._query(filters, week, page_size=page_size, offset=offset)
+            out.extend(rows)
+            if len(rows) < page_size:
+                return out
+            offset += page_size
 
     def top_terms(self, genre_id: int, country: str = "us",
                   limit: int = 100) -> List[TermPopularity]:

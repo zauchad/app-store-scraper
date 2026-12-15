@@ -36,6 +36,46 @@ DEFAULT_TIMEOUT = 20
 HEADERS = {"User-Agent": "MarketIntel/0.1 (+research)"}
 
 
+class _SearchThrottle:
+    """Process-wide pacing for the Search API (~20 calls/min per IP).
+
+    Off by default (interactive dashboard stays fast); batch pipelines call
+    set_search_rate(). After a 403/429 the throttle cools down before retrying.
+    """
+
+    def __init__(self) -> None:
+        import threading
+
+        self.interval = 0.0
+        self.next_at = 0.0
+        self.lock = threading.Lock()
+
+    def wait(self) -> None:
+        import time as _t
+
+        if self.interval <= 0 and self.next_at <= 0:
+            return
+        with self.lock:
+            now = _t.time()
+            if now < self.next_at:
+                _t.sleep(self.next_at - now)
+            self.next_at = max(_t.time(), self.next_at) + self.interval
+
+    def cooldown(self, seconds: float = 45.0) -> None:
+        import time as _t
+
+        with self.lock:
+            self.next_at = max(self.next_at, _t.time() + seconds)
+
+
+SEARCH_THROTTLE = _SearchThrottle()
+
+
+def set_search_rate(per_minute: float) -> None:
+    """Pace Search API calls for long batch jobs (0 = unlimited)."""
+    SEARCH_THROTTLE.interval = 60.0 / per_minute if per_minute > 0 else 0.0
+
+
 class ItunesError(Exception):
     pass
 
@@ -259,9 +299,12 @@ class ItunesClient:
         )
         if genre_id:
             url += f"&genreId={int(genre_id)}"
+        SEARCH_THROTTLE.wait()
         try:
             data = self._get_json(url)
         except Exception as exc:  # noqa: BLE001 - one term must not kill a batch
+            if "403" in str(exc) or "429" in str(exc) or "Rate limited" in str(exc):
+                SEARCH_THROTTLE.cooldown()
             logger.warning("Search failed term=%r: %s", term, exc)
             return []
         out: List[AppMetadata] = []

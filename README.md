@@ -277,6 +277,7 @@ Górny pasek nawigacji:
 |---|---|
 | **Start** (domyślna) | Werdykt dla niszy, cena, przychód, apki do przejęcia, wyszukiwarka fraz, drabina walidacji |
 | **Jak zacząć** | Poradnik: wyszukiwanie w App Store, dobra apka, checklista strony, start, po starcie |
+| **Trendy i nisze** | Propozycje nisz tygodnia, rosnące frazy (Apple, z sezonowością), luki w innych krajach, ruchy konkurencji, przychód wg miejsca w top-grossing |
 | Zaawansowane → **Radar kategorii** | Ranking nisz, mapa popyt × jakość, breakouty, spadki jakości |
 | Zaawansowane → **Analiza kategorii** | Problemy użytkowników, brakujące funkcje, do 5 kandydatów „sklonuj i ulepsz” |
 | Zaawansowane → **Mikro-nisze** | Walidacja konkretnych fraz (kliknij wiersz → szczegóły) |
@@ -301,6 +302,9 @@ python run.py digest               # cotygodniowy brief "co się zmieniło"
 python run.py pricing --limit 250   # cenniki konkurencji ze stron App Store (raz w tyg. na apkę)
 python run.py wtp --genre 6013      # raport "kto zapłaci?" z recenzji (markdown)
 python run.py all                   # scan + deep-dive + discover + retention (pełny job)
+python run.py term-trends           # historia popularności fraz z Apple Ads (backfill, potem tydzień)
+python run.py shortlist             # propozycje nisz tygodnia (Apple → długi ogon → pieniądze + Google Play)
+python run.py country-gaps          # popularne frazy w innych krajach, słaba / nieprzetłumaczona konkurencja
 ```
 
 ## Wdrożenie produkcyjne (darmowe) — krok po kroku
@@ -338,9 +342,15 @@ Wygeneruj darmowy klucz (lub kilka) na [aistudio.google.com/apikey](https://aist
    `DEEP_DIVE_TOP_K`.
 4. Workflow [.github/workflows/daily-scan.yml](.github/workflows/daily-scan.yml)
    uruchomi się codziennie (05:10 UTC) — albo ręcznie przez *Run workflow*.
-   Kroki: skan US (z recenzjami) i PL, cenniki konkurencji (maks. 250 stron
-   App Store/dzień, błąd nie przerywa joba), deep-dive LLM, mikro-nisze,
-   retencja, digest. Całość trwa ~20–30 min (limit 60 min).
+   Workflow ma **4 joby**, każdy z własnym limitem GitHub (60 min) i własnym
+   budżetem czasu kroków, więc żaden nie zbliża się do limitu:
+   - `scan`: skan US (recenzje z budżetem 20 min, apki odświeżone w ostatnich
+     3 dniach są pomijane) i PL;
+   - `enrich` (po `scan`): cenniki konkurencji, deep-dive LLM, mikro-nisze,
+     retencja;
+   - `insights` (równolegle): trendy fraz Apple, propozycje nisz, luki krajowe —
+     długie kroki kontynuują pracę następnego dnia;
+   - `digest` (na końcu): cotygodniowy brief.
 
 ### 4. Dashboard — Streamlit Community Cloud
 
@@ -490,6 +500,26 @@ oceniani liderzy), odfiltrowuje wyszukiwania marek i układa gotowy tytuł (30),
 podtytuł (30) i pole słów kluczowych (100 znaków) bez powtórzeń
 (`src/analysis/keyword_finder.py`). Popularność to przybliżenie z kolejności
 podpowiedzi albo — z Apple Ads — oficjalna wartość 1–100 (niżej).
+
+### Trendy i nisze (Apple Ads + Google Play)
+
+Strona **Trendy i nisze** i kroki joba `insights` (wymagają Apple Ads, niżej):
+
+| Funkcja | Jak działa | Dane |
+|---|---|---|
+| **Rosnące frazy** | Średnia popularność z ostatnich 4 tyg. vs 8 tyg. wcześniej; „nowa” = weszła do top ~500 kategorii; sezon = miesiąc szczytu (rok danych) | Apple Ads, tygodniowo; US 53 tyg., GB i DE 13 tyg. (`TREND_COUNTRIES`) |
+| **Propozycje nisz** | Top frazy Apple → bez marek → rozwinięcie w długi ogon (wyszukiwarka fraz) → wynik = szansa × pieniądze × trend × luka Android | Apple Ads, wyszukiwarka App Store, cenniki, top-grossing, Google Play |
+| **Google Play** | Prawdziwe instalacje top 5 apek dla frazy; „luka iOS” = lider na Androidzie ≥ 1 mln, liderzy iOS < 5 tys. ocen. Przycisk także na Start | Publiczne strony Google Play (mały wolumen) |
+| **Luki w krajach** | Frazy popularne w GB/DE/FR/ES/IT/NL/PL/SE, gdzie top apki są słabe lub nie mają lokalnego języka | Apple Ads + wyszukiwarka App Store danego kraju (`GAP_COUNTRIES`) |
+| **Ruchy konkurencji** | Nowe oceny/dzień: 14 dni vs 14 dni wcześniej; apki w top-grossing bez aktualizacji > 1 roku; podwyżki cen | Codzienne snapshoty (po ~4 tyg. skanów) |
+| **Ile zarabia top** | Miejsce w top-grossing kategorii → przychód/mies. (krzywa potęgowa, kalibracja USA 2015 ×3, pasmo ÷2…×2) | Snapshoty top-grossing |
+
+Ograniczenia: wyszukiwarka App Store pozwala na ~20 zapytań/min, więc joby
+mają ograniczone tempo, a propozycje nisz dopisują się przez kolejne dni
+tygodnia (marki są zapamiętywane na 60 dni). Wykrywanie marek jest
+heurystyczne. Szacunek przychodu to rząd wielkości (dla top 5 zwykle zaniżony).
+Google Play nie ma oficjalnego API do wyszukiwania; regulamin ogranicza
+automatyzację, więc pobieramy tylko 5 apek na frazę i z przerwami.
 
 ### Oficjalna popularność fraz z Apple Ads (opcjonalnie, darmowe)
 

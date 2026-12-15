@@ -1,74 +1,153 @@
 name: Daily Market Scan
 
-# Free daily data collection. Runs Level 1 (scrape + score) every day and
-# Level 2 (LLM deep dive on top niches). Requires repo secrets:
-#   DATABASE_URL      -> your Supabase Postgres connection string
-#   GEMINI_API_KEYS   -> comma-separated Google AI Studio keys (free tier).
-#     Multiple keys (separate GCP projects) multiply daily quota; the app
-#     auto-rotates when one is spent. A single key works too.
+# Free daily data collection, split into jobs so none comes near GitHub's
+# 60-minute job limit (each job has its own limit and runner / IP):
+#
+#   scan      Level 1 charts + Opportunity Score (US, PL)
+#   enrich    competitor pricing, LLM deep dive, micro-niche discovery,
+#             retention                                  (after scan)
+#   insights  Apple search-term trends, weekly niche shortlist, country gaps
+#                                                        (parallel to scan)
+#   digest    weekly "what changed" brief                (after all of them)
+#
+# Long steps have their own time budgets (--budget-min) and continue on the next
+# day's run, so a slow day never breaks the job.
+#
+# Secrets: DATABASE_URL (Supabase Postgres), GEMINI_API_KEYS (optional, free
+# Google AI Studio keys), ASA_* (optional, Apple Ads popularity), digest
+# delivery (optional).
 on:
   schedule:
     # 05:10 UTC daily (charts refresh overnight). Adjust as you like.
     - cron: "10 5 * * *"
   workflow_dispatch: {}  # allow manual "Run workflow" button
 
+concurrency:
+  group: daily-market-scan
+  cancel-in-progress: false
+
+env:
+  DATABASE_URL: ${{ secrets.DATABASE_URL }}
+  GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
+  STORE_COUNTRY: ${{ vars.STORE_COUNTRY || 'us' }}
+  TOP_N_APPS: ${{ vars.TOP_N_APPS || '50' }}
+  MARKETING_BUDGET_PLN: ${{ vars.MARKETING_BUDGET_PLN || '7500' }}
+  DEEP_DIVE_TOP_K: ${{ vars.DEEP_DIVE_TOP_K || '5' }}
+  # Official search popularity (optional, free Apple Ads account).
+  # ASA_PRIVATE_KEY holds the PEM text itself. Unset -> free proxy.
+  VOLUME_PROVIDER: ${{ vars.VOLUME_PROVIDER || 'proxy' }}
+  ASA_CLIENT_ID: ${{ secrets.ASA_CLIENT_ID }}
+  ASA_TEAM_ID: ${{ secrets.ASA_TEAM_ID }}
+  ASA_KEY_ID: ${{ secrets.ASA_KEY_ID }}
+  ASA_ORG_ID: ${{ secrets.ASA_ORG_ID }}
+  ASA_PRIVATE_KEY: ${{ secrets.ASA_PRIVATE_KEY }}
+  TREND_COUNTRIES: ${{ vars.TREND_COUNTRIES || 'us:53,gb:13,de:13' }}
+  GAP_COUNTRIES: ${{ vars.GAP_COUNTRIES || 'gb,de,fr,es,it,nl,pl,se' }}
+  # Digest delivery (optional - configure whichever you use):
+  SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+  SMTP_HOST: ${{ secrets.SMTP_HOST }}
+  SMTP_PORT: ${{ secrets.SMTP_PORT || '587' }}
+  SMTP_USER: ${{ secrets.SMTP_USER }}
+  SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+  EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
+  EMAIL_TO: ${{ secrets.EMAIL_TO }}
+
 jobs:
   scan:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
-    env:
-      DATABASE_URL: ${{ secrets.DATABASE_URL }}
-      GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
-      STORE_COUNTRY: ${{ vars.STORE_COUNTRY || 'us' }}
-      TOP_N_APPS: ${{ vars.TOP_N_APPS || '50' }}
-      MARKETING_BUDGET_PLN: ${{ vars.MARKETING_BUDGET_PLN || '7500' }}
-      DEEP_DIVE_TOP_K: ${{ vars.DEEP_DIVE_TOP_K || '5' }}
-      # Official search popularity (optional, free Apple Ads account).
-      # ASA_PRIVATE_KEY holds the PEM text itself. Unset -> free proxy.
-      VOLUME_PROVIDER: ${{ vars.VOLUME_PROVIDER || 'proxy' }}
-      ASA_CLIENT_ID: ${{ secrets.ASA_CLIENT_ID }}
-      ASA_TEAM_ID: ${{ secrets.ASA_TEAM_ID }}
-      ASA_KEY_ID: ${{ secrets.ASA_KEY_ID }}
-      ASA_ORG_ID: ${{ secrets.ASA_ORG_ID }}
-      ASA_PRIVATE_KEY: ${{ secrets.ASA_PRIVATE_KEY }}
-      # Digest delivery (optional - configure whichever you use):
-      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
-      SMTP_HOST: ${{ secrets.SMTP_HOST }}
-      SMTP_PORT: ${{ secrets.SMTP_PORT || '587' }}
-      SMTP_USER: ${{ secrets.SMTP_USER }}
-      SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
-      EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
-      EMAIL_TO: ${{ secrets.EMAIL_TO }}
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
           cache: pip
-
       - name: Install dependencies
         run: pip install -r requirements.txt
 
       - name: Level 1 - scrape US + Opportunity Score
+        timeout-minutes: 38
         run: python run.py scan --country us
 
       - name: Level 1 - scrape PL + Opportunity Score
+        timeout-minutes: 12
+        continue-on-error: true
         run: python run.py scan --country pl --no-reviews
+
+  enrich:
+    needs: scan
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements.txt
 
       - name: Competitor pricing - App Store pages (US, max 250/day, each app weekly)
         # Best effort: a blocked page must not fail the whole daily job.
+        timeout-minutes: 15
         continue-on-error: true
         run: python run.py pricing --country us --limit 250
 
       - name: Level 2 - LLM deep dive on top niches (US)
+        timeout-minutes: 15
+        continue-on-error: true
         run: python run.py deep-dive
 
       - name: Level 3 - auto-discover micro-niches (drill top categories)
+        timeout-minutes: 15
+        continue-on-error: true
         run: python run.py discover
 
       - name: Retention - downsample old snapshots (keep DB flat)
+        timeout-minutes: 5
         run: python run.py retention
+
+  insights:
+    runs-on: ubuntu-latest
+    timeout-minutes: 58
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Search-term trends - Apple popularity history (backfill, then weekly)
+        timeout-minutes: 15
+        continue-on-error: true
+        run: python run.py term-trends --budget-min 12
+
+      - name: Niche shortlist - Apple top terms -> long tail -> money + Google Play
+        timeout-minutes: 26
+        continue-on-error: true
+        run: python run.py shortlist --budget-min 23
+
+      - name: Country gaps - popular terms abroad, weak / untranslated apps
+        timeout-minutes: 12
+        continue-on-error: true
+        run: python run.py country-gaps --budget-min 10
+
+  digest:
+    needs: [scan, enrich, insights]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements.txt
 
       - name: Weekly digest - "what changed" brief (+ Slack/e-mail delivery)
         run: python run.py digest --send

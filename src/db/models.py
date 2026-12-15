@@ -313,6 +313,100 @@ class KeywordScore(Base):
     top_apps: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
 
 
+class SearchTermPopularity(Base):
+    """Apple's official weekly search popularity (Apple Ads, top ~500/genre).
+
+    Analytical purpose: the time series behind "which search terms are RISING"
+    and "which are seasonal". Apple keeps 60+ weeks of history, so the table is
+    backfilled on the first run instead of waiting months.
+    """
+
+    __tablename__ = "search_term_popularity"
+    __table_args__ = (UniqueConstraint("week", "country", "genre", "term",
+                                       name="uq_term_pop_week"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    # The unique (week, country, genre, term) index serves the time-window
+    # queries; only `term` gets its own index (history of one term).
+    week: Mapped[datetime] = mapped_column(DateTime)                    # Sunday
+    country: Mapped[str] = mapped_column(String(8))
+    genre: Mapped[str] = mapped_column(String(32))                      # Apple enum
+    term: Mapped[str] = mapped_column(String(128), index=True)
+    popularity: Mapped[int] = mapped_column(Integer)                    # 1..100
+    rank_in_genre: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+
+
+class TermBrandCheck(Base):
+    """Cache: is a search term navigational (one brand / app name)?
+
+    Apple's top terms are mostly brands ("strava", "planet fitness"); those are
+    useless as niches. One App Store search decides it, cached for 60 days.
+    """
+
+    __tablename__ = "term_brand_checks"
+    __table_args__ = (UniqueConstraint("country", "term", name="uq_brand_check"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    country: Mapped[str] = mapped_column(String(8))
+    term: Mapped[str] = mapped_column(String(128))
+    branded: Mapped[bool] = mapped_column(Boolean)
+    title_spread: Mapped[int] = mapped_column(Integer, default=0)
+    rules_version: Mapped[int] = mapped_column(Integer, default=1)
+    checked_at: Mapped[datetime] = mapped_column(DateTime, default=func.now())
+
+
+class NicheCandidate(Base):
+    """Weekly auto-generated niche shortlist (one row per proposed search term).
+
+    Built from Apple's most searched terms per category -> brands removed ->
+    expanded into long-tail terms -> scored on opportunity, money (competitors
+    charge / sit in top-grossing), trend and Google Play demand.
+    """
+
+    __tablename__ = "niche_candidates"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    run_week: Mapped[datetime] = mapped_column(DateTime, index=True)
+    computed_at: Mapped[datetime] = mapped_column(DateTime, default=func.now())
+    country: Mapped[str] = mapped_column(String(8), index=True)
+    genre: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    head_term: Mapped[str] = mapped_column(String(128))
+    term: Mapped[str] = mapped_column(String(160), index=True)
+    score: Mapped[float] = mapped_column(Float, index=True)
+    opportunity: Mapped[float] = mapped_column(Float)
+    popularity: Mapped[float] = mapped_column(Float)            # 0..1
+    apple_popularity: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    head_popularity: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    trend_delta: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    money: Mapped[Optional[float]] = mapped_column(Float, nullable=True)   # 0..1
+    difficulty: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    play_top_installs: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    play_median_installs: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    android_gap: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
+    why: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    details: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+
+
+class CountryGap(Base):
+    """Search terms popular in a country where the top results are weak or not
+    translated into the local language (cheapest entry for a solo developer)."""
+
+    __tablename__ = "country_gaps"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    run_week: Mapped[datetime] = mapped_column(DateTime, index=True)
+    computed_at: Mapped[datetime] = mapped_column(DateTime, default=func.now())
+    country: Mapped[str] = mapped_column(String(8), index=True)
+    genre: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    term: Mapped[str] = mapped_column(String(128))
+    popularity: Mapped[int] = mapped_column(Integer)
+    localized_share: Mapped[float] = mapped_column(Float)     # top-10 in local language
+    median_ratings: Mapped[int] = mapped_column(Integer)
+    difficulty: Mapped[float] = mapped_column(Float)
+    gap_score: Mapped[float] = mapped_column(Float, index=True)
+    top_apps: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+
+
 class CategoryInsight(Base):
     """LLM-generated synthesis per category (Level 2 - the expensive step).
 

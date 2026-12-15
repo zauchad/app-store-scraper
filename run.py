@@ -8,6 +8,9 @@ Examples:
     python run.py deep-dive --genre 6013
     python run.py all                  # scan + deep-dive (full daily job)
     python run.py wtp                  # who already pays and is unhappy (report)
+    python run.py term-trends          # Apple search popularity history (backfill)
+    python run.py shortlist            # weekly niche shortlist (Apple + finder + Play)
+    python run.py country-gaps         # popular terms abroad, weak / untranslated apps
 """
 from __future__ import annotations
 
@@ -131,7 +134,48 @@ def main(argv=None) -> int:
     p_wtp.add_argument("--out", type=str, default=None, help="Output .md path")
     p_wtp.add_argument("--country", type=str, default="us")
 
+    p_tt = sub.add_parser("term-trends", help="Store Apple's weekly search popularity")
+    p_tt.add_argument("--countries", type=str, default=None,
+                      help='"cc:weeks,..." (default TREND_COUNTRIES, e.g. us:53,gb:13)')
+    p_tt.add_argument("--budget-min", type=float, default=20)
+
+    p_sl = sub.add_parser("shortlist", help="Weekly niche shortlist from Apple's top terms")
+    p_sl.add_argument("--country", type=str, default="us")
+    p_sl.add_argument("--heads", type=int, default=None, help="Head terms per run")
+    p_sl.add_argument("--budget-min", type=float, default=25)
+    p_sl.add_argument("--force", action="store_true", help="Rebuild this week's list")
+    p_sl.add_argument("--no-play", action="store_true", help="Skip Google Play")
+
+    p_cg = sub.add_parser("country-gaps", help="Popular terms abroad with weak competition")
+    p_cg.add_argument("--countries", type=str, default=None, help="Default GAP_COUNTRIES")
+    p_cg.add_argument("--per-country", type=int, default=15)
+    p_cg.add_argument("--budget-min", type=float, default=15)
+
     args = parser.parse_args(argv)
+
+    if args.command == "term-trends":
+        from src.pipeline.term_trends import collect
+
+        from src.pipeline.term_trends import check_rising_brands
+
+        print(collect(args.countries, budget_s=args.budget_min * 60))
+        print("brand-checked rising terms:", check_rising_brands("us"))
+        return 0
+
+    if args.command == "shortlist":
+        from src.pipeline.niche_shortlist import build_shortlist
+
+        n = build_shortlist(args.country, max_heads=args.heads, budget_s=args.budget_min * 60,
+                            force=args.force, use_play=not args.no_play)
+        print(f"{n} new candidates")
+        return 0
+
+    if args.command == "country-gaps":
+        from src.pipeline.country_gaps import build_country_gaps
+
+        print(build_country_gaps(args.countries, per_country=args.per_country,
+                                 budget_s=args.budget_min * 60))
+        return 0
 
     if args.command == "init":
         init_db()

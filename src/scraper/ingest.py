@@ -81,11 +81,18 @@ def scrape_all(fetch_reviews: bool = True, country: str | None = None) -> Dict[s
     client = ItunesClient(country=cc)
     seeds = get_category_seeds(settings.excluded_genres)
     counters = {"categories": 0, "apps": 0, "snapshots": 0, "reviews": 0}
+    import time
+
+    # Reviews get a total time budget; apps not refreshed today are first in
+    # line tomorrow (fresh apps are skipped), so the job stays well under 1 h.
+    review_deadline = time.time() + REVIEW_BUDGET_MIN * 60
 
     for seed in seeds:
         try:
             counters["categories"] += 1
-            _scrape_category(client, seed.genre_id, fetch_reviews, counters, country=cc)
+            _scrape_category(client, seed.genre_id,
+                             fetch_reviews and time.time() < review_deadline,
+                             counters, country=cc, review_deadline=review_deadline)
         except Exception as exc:  # noqa: BLE001
             logger.exception("Category %s failed (%s): %s", seed.genre_id, cc, exc)
 
@@ -99,6 +106,7 @@ def _scrape_category(
     fetch_reviews: bool,
     counters: Dict[str, int],
     country: str,
+    review_deadline: Optional[float] = None,
 ) -> None:
     # Collect chart entries (dedupe across chart types, keep best rank and
     # remember WHICH chart that best rank came from). Full membership per chart
@@ -182,31 +190,48 @@ def _scrape_category(
                         app.release_notes = meta.release_notes[:4000]
 
     if fetch_reviews:
-        _scrape_reviews_for_category(app_ids, counters)
+        _scrape_reviews_for_category(app_ids, counters, deadline=review_deadline)
 
 
 def _scrape_reviews_for_category(
-    app_ids: List[int], counters: Dict[str, int]
+    app_ids: List[int], counters: Dict[str, int], deadline: Optional[float] = None
 ) -> None:
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
     provider = get_review_provider()
-    logger.info("Fetching reviews via provider=%s", provider.name)
+    fresh = _recently_reviewed(list(dict.fromkeys(app_ids)))
     # An app can appear in several charts of the same category; fetch it once.
-    for app_id in dict.fromkeys(app_ids):
+    todo = [a for a in dict.fromkeys(app_ids) if a not in fresh]
+    logger.info("Fetching reviews via provider=%s for %d apps (%d fresh, skipped)",
+                provider.name, len(todo), len(fresh))
+
+    def _fetch(app_id: int):
+        if deadline and time.time() > deadline:
+            return app_id, None
         try:
-            reviews = provider.fetch(app_id, settings.max_reviews_per_app)
+            return app_id, provider.fetch(app_id, settings.max_reviews_per_app)
         except Exception as exc:  # noqa: BLE001 - one app must not kill the run
             logger.warning("Review fetch failed app=%s: %s", app_id, exc)
-            continue
+            return app_id, None
+
+    with ThreadPoolExecutor(max_workers=REVIEW_WORKERS) as pool:
+        fetched = list(pool.map(_fetch, todo))
+    for app_id, reviews in fetched:
         if not reviews:
             continue
-        seen: set = set()  # RSS can repeat the same review id across pages
+        # One IN query per app instead of one SELECT per review: Supabase is a
+        # remote round trip, and per-review lookups made the daily job run for
+        # over an hour once the review feed came back (Dec 2026).
+        ids = list(dict.fromkeys(r.review_id for r in reviews))
         with session_scope() as session:
+            existing = set(session.execute(
+                select(Review.id).where(Review.id.in_(ids))).scalars().all())
+            seen: set = set(existing)  # RSS can repeat the same review id across pages
             for r in reviews:
                 if r.review_id in seen:
                     continue
                 seen.add(r.review_id)
-                if session.get(Review, r.review_id) is not None:
-                    continue
                 session.add(
                     Review(
                         id=r.review_id,
@@ -220,3 +245,28 @@ def _scrape_reviews_for_category(
                     )
                 )
                 counters["reviews"] += 1
+
+
+REVIEW_REFRESH_DAYS = 3
+REVIEW_BUDGET_MIN = 20
+REVIEW_WORKERS = 4
+
+
+def _recently_reviewed(app_ids: List[int]) -> set:
+    """Apps whose stored reviews are already fresh (newest < 3 days, >= 20 kept).
+
+    Reviews are a slow-moving signal; refetching every app every day made the
+    daily job exceed GitHub's 60-minute limit once the feed came back.
+    """
+    from datetime import datetime, timedelta
+
+    from sqlalchemy import func
+
+    if not app_ids:
+        return set()
+    cutoff = datetime.utcnow() - timedelta(days=REVIEW_REFRESH_DAYS)
+    with session_scope() as session:
+        rows = session.execute(
+            select(Review.app_id, func.max(Review.review_date), func.count(Review.id))
+            .where(Review.app_id.in_(app_ids)).group_by(Review.app_id)).all()
+    return {a for a, newest, n in rows if newest and newest >= cutoff and n >= 20}

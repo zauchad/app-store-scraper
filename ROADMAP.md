@@ -17,22 +17,20 @@ zanim napiszesz kod”). Zasada: każda nowa funkcja ma skracać drogę od
 | Kto zapłaci? | Gotowość do zapłaty z recenzji: 8 sygnałów, ceny z recenzji, „zagrania”, lista życzeń, przejścia do konkurencji | `src/analysis/wtp.py`, `python run.py wtp` |
 | Głos ludzi | **Hacker News** zamiast Reddita (darmowe, bez klucza): wątki Ask HN, premiery Show HN, komentarze z prośbą o narzędzie | `src/scraper/hn_demand.py` |
 | Apple Ads | **Nowe Apple Ads Platform API** (zamiast v5, które kończy się 26.01.2027): oficjalna popularność 1–100 w wyszukiwarce fraz i mikro-niszach, top frazy w kategorii | `src/scraper/apple_ads.py` |
+| Trendy i nisze | Rosnące i sezonowe frazy (historia Apple Ads, backfill 53 tyg.), cotygodniowe propozycje nisz, Google Play (instalacje, luka iOS), luki w innych krajach, ruchy konkurencji, przychód wg miejsca w top-grossing; podział CI na 4 joby z budżetami czasu | `src/pipeline/{term_trends,niche_shortlist,country_gaps}.py`, `src/analysis/{term_trends,brands,momentum,revenue}.py`, `src/scraper/google_play.py`, `dashboard/insights_page.py` |
+| Szybszy skan | Recenzje: jedno zapytanie do bazy na apkę zamiast na recenzję, tylko potrzebne strony RSS, 4 równolegle, budżet 20 min, pomijanie apek odświeżonych w 3 dni | `src/scraper/ingest.py` |
 | Poprawki | Brakujący import w codziennym skanie; sterownik bazy dla `DATABASE_URL` w stylu psycopg; zabezpieczenia (markdown, CSV, paywall) | `src/pipeline/daily_scan.py`, `src/config.py` |
 
 ## 🔥 Teraz
 
-1. **Przywrócić codzienny skan w CI.** Kod jest naprawiony (sterownik bazy), ale
-   Supabase odrzuca połączenie („tenant/user not found”) — projekt jest
-   prawdopodobnie wstrzymany. Przywrócić projekt lub zaktualizować sekret
-   `DATABASE_URL`, potem ręcznie uruchomić *Daily Market Scan*.
-2. (opcjonalnie) Sekrety `ASA_*` w GitHub, żeby skan w CI też miał oficjalną
-   popularność fraz.
+1. Obserwować pierwsze przebiegi nowego workflow (4 joby, czasy kroków) i
+   jakość propozycji nisz (filtr marek).
+2. Po ~4 tygodniach skanów: sprawdzić „Ruchy konkurencji” na realnych danych.
 
 ## ⏭️ Dalej (Q1 2027)
 
-3. **Przedziały przychodu dla darmowych apek z zakupami.** Pozycja w rankingu
-   przychodów → przedział (tabela pasm per kategoria) oraz instalacje ×
-   przychód na instalację. Pokazywać tylko szerokie przedziały.
+3. **Kalibracja przychodów.** Lepsze udziały kategorii w top-grossing i
+   korekta dla czołówki (dziś zaniżona); porównanie z Google Play.
 4. **Rodzaj planu z cennika.** Tygodniowy / miesięczny / roczny z proporcji
    cen (roczny ≈ 3× miesięczny ≈ 5–6× tygodniowy); oznaczać nisze „tygodniowe”
    (ekonomia płatnej reklamy) i „roczne” (przyjazne ruchowi organicznemu).
@@ -46,15 +44,13 @@ zanim napiszesz kod”). Zasada: każda nowa funkcja ma skracać drogę od
 
 ## 🔭 Później
 
-8. **Google Play jako drugie źródło** (`google-play-scraper`): dokładne
-   instalacje, zakresy cen; kalibracja „instalacje na ocenę” dla iOS. Niski
-   wolumen — regulamin Google zabrania automatyzacji.
-9. **Lokalizacje / inne kraje w wyszukiwarce fraz** (podpowiedzi są teraz
-   zawsze z US).
+8. **Google Play — kalibracja** „instalacje na ocenę” dla iOS z par apek
+   obecnych w obu sklepach.
+9. **Podpowiedzi w innych krajach** w wyszukiwarce fraz (dziś zawsze US) i
+   tłumaczenie fraz w „Lukach w krajach”.
 10. **Mikro-nisze z recenzjami** — skan fraz nie pobiera dziś recenzji, więc
     „Kto zapłaci?” nie działa w zakresie mikro-niszy.
-11. TrustMRR API (zweryfikowane przychody), Hacker News (Algolia) jako sygnał
-    popytu.
+11. TrustMRR API (zweryfikowane przychody).
 12. FastAPI + React, gdy pojawią się zewnętrzni klienci; alerty Slack/e-mail
     przy nowej niszy powyżej progu.
 
@@ -74,7 +70,9 @@ zanim napiszesz kod”). Zasada: każda nowa funkcja ma skracać drogę od
 - Apple Ads publikuje popularność tylko dla ~500 fraz na kategorię; długi
   ogon ma tylko przybliżenie. Podpowiedzi słów kluczowych Apple wymagają
   własnej opublikowanej apki.
-- Codzienny skan w CI nie działa, dopóki baza Supabase jest niedostępna.
+- Wyszukiwarka App Store pozwala na ~20 zapytań/min z jednego IP — propozycje
+  nisz i luki krajowe budują się przez kilka dni; wykrywanie marek jest
+  heurystyczne.
 - Strony App Store i podpowiedzi to nieudokumentowane źródła — mogą się zmienić
   bez ostrzeżenia; regulamin Apple ogranicza automatyzację (stąd niski wolumen
   i cache).
