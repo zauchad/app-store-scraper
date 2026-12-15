@@ -48,6 +48,11 @@ jobs:
       - name: Level 1 - scrape PL + Opportunity Score
         run: python run.py scan --country pl --no-reviews
 
+      - name: Competitor pricing - App Store pages (US, max 250/day, each app weekly)
+        # Best effort: a blocked page must not fail the whole daily job.
+        continue-on-error: true
+        run: python run.py pricing --country us --limit 250
+
       - name: Level 2 - LLM deep dive on top niches (US)
         run: python run.py deep-dive
 

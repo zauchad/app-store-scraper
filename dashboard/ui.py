@@ -154,6 +154,90 @@ METHODOLOGY = {
         "frazy (bigramy) i apki z największym odsetkiem złych ocen.\n\n"
         "**Dane źródłowe:** pełna tabela `reviews` zebrana ze skanów (RSS Apple).",
     ),
+    "wtp_score": (
+        "WTP Score — pieniądze na stole (0–100)",
+        "**Co to jest:** jak dużo *płacących* użytkowników tej apki jest "
+        "niezadowolonych z umowy i czeka na lepszą ofertę.\n\n"
+        "**Wzór:** `WTP = 100 × (0.35×dowód_płacenia + 0.40×ból_pieniężny + "
+        "0.25×niespełniony_popyt) × (0.55 + 0.45×skala)`.\n\n"
+        "- **Dowód płacenia (0–1):** top-grossing → 0.70, płatna z góry → 0.60, "
+        "+ do 0.15 za recenzje „worth it”, + do 0.15 za recenzje podające kwoty.\n"
+        "- **Ból pieniężny:** odsetek recenzji z bólem cenowym, paywallem, "
+        "zmęczeniem subskrypcją lub nieuczciwymi rozliczeniami — **dolna granica "
+        "przedziału Wilsona (90%)**, nasycenie przy 30%. Mała próbka nie wygra "
+        "rankingu przypadkiem.\n"
+        "- **Niespełniony popyt:** to samo dla gotowości zapłaty, próśb o funkcje "
+        "i odchodzenia (nasycenie 20%).\n"
+        "- **Skala:** liczba ocen 1k→1M (log) — tylko tłumi bardzo małe apki.\n\n"
+        "Apki z <20 recenzjami są dodatkowo proporcjonalnie obniżane.\n\n"
+        "**Dane źródłowe:** tabela `reviews` + najnowszy snapshot apki (grossing, "
+        "liczba ocen) + cena z iTunes Lookup.",
+    ),
+    "wtp_signals": (
+        "Sygnały płacenia w recenzjach",
+        "Każda recenzja jest dopasowywana do 8 sygnałów (słowniki fraz, z obsługą "
+        "negacji: „would **not** pay”, „**not** worth it” odwracają znaczenie, a "
+        "retoryczne „who would pay…?” trafia do bólu cenowego):\n\n"
+        "- **Gotowość zapłaty** — „would pay / willing to pay / take my money”\n"
+        "- **Potwierdzona wartość** — „worth every penny / glad I upgraded” (tylko ≥3★)\n"
+        "- **Ból cenowy** — „too expensive / price hike / rip-off”\n"
+        "- **Paywall** — „behind a paywall / used to be free”\n"
+        "- **Zmęczenie subskrypcją** — „another subscription / one-time purchase / lifetime”\n"
+        "- **Nieuczciwe rozliczenia** — „charged after cancelling / can't cancel / no refund”\n"
+        "- **Prośby o funkcje** — „please add / I wish it had” (bez „please fix” — "
+        "to błędy, nie funkcje)\n"
+        "- **Odchodzenie** — „switched to / alternative / deleted the app” (bez "
+        "„usunąłem i zainstalowałem ponownie”)\n\n"
+        "**Dane źródłowe:** pełny korpus recenzji, bez AI — deterministyczne i "
+        "każdy wynik ma cytat w eksploratorze dowodów.",
+    ),
+    "wtp_prices": (
+        "Kotwice cenowe",
+        "**Co to jest:** kwoty, które użytkownicy sami podają w recenzjach.\n\n"
+        "**Wzór:** wyciągamy kwoty ($9.99, 40$, 59.99 yearly) z okresem "
+        "(dzień/tydzień/miesiąc/rok) i normalizujemy do **USD/mies.** "
+        "(tydzień ×4.33, rok ÷12). Liczymy tylko kwoty ze zdań o płaceniu za "
+        "apkę (nie „wygrałem $300”). Kontekst zdania decyduje o koszyku: "
+        "akceptacja/deklaracja, neutralnie, skarga.\n\n"
+        "- **Cena akceptowana** = mediana kwot neutralnych i akceptowanych.\n"
+        "- **Cena w skargach** = mediana kwot ze skarg (25. percentyl w podpowiedzi).\n"
+        "- **Punkt wejścia** = niższa z: ceny akceptowanej i 70% ceny w skargach.\n\n"
+        "To kierunek cenowy, nie badanie cenowe — zweryfikuj testem (np. ASA / "
+        "landing z ceną).",
+    ),
+    "wtp_plays": (
+        "Gry (jak odebrać płacących użytkowników)",
+        "Reguły zamieniają mieszankę sygnałów apki na nazwaną strategię:\n\n"
+        "- **Uczciwa cena** — ból cenowy + zmęczenie subskrypcją ≥6% → jednorazowy "
+        "zakup / tańszy plan roczny\n"
+        "- **Uczciwe rozliczenia** — skargi na obciążenia ≥4% → przejrzysty trial, "
+        "łatwe anulowanie\n"
+        "- **Hojny darmowy plan** — paywall ≥4% → oddaj za darmo to, co zamknęli\n"
+        "- **Brakująca funkcja** — prośby + 2×gotowość zapłaty ≥6% → zbuduj to, "
+        "o co proszą\n"
+        "- **Przejmij uciekających** — odchodzenie ≥5% → import + kampania na "
+        "nazwę konkurenta\n"
+        "- **Udowodniona wartość** — „worth it” ≥4% przy niskim bólu → nie "
+        "konkuruj ceną, wejdź węższym segmentem\n"
+        "- **Świeży gniew** 🔥 — ból w ostatnich 90 dniach ≥2× wyższy niż wcześniej\n\n"
+        "**Siła gry** = udział sygnału (nasycony) × dowód płacenia.",
+    ),
+    "wtp_wishlist": (
+        "Lista życzeń",
+        "**Wzór:** z próśb („please add…”, „I wish it had…”, „would pay for…”) "
+        "wycinamy przedmiot prośby, liczymy frazy 2-wyrazowe i słowa. Zostają "
+        "tylko te, które są **≥4× częstsze w prośbach niż we wszystkich "
+        "recenzjach** (lift) — ogólniki („before”, „little”) odpadają. Pojedyncze "
+        "słowa muszą wystąpić u ≥2 apek. Liczymy różne recenzje, nie powtórzenia.",
+    ),
+    "wtp_competitors": (
+        "Wymieniani konkurenci",
+        "**Wzór:** (1) nazwy po frazach typu „switched to X / better than X / "
+        "apps like X”, (2) słownik marek z nazw ~wszystkich śledzonych apek — "
+        "liczone tylko, gdy recenzenci piszą je wielką literą w ≥60% przypadków "
+        "(odsiewa zwykłe słowa jak „scan”). Tylko recenzje z sygnałem płacenia "
+        "lub odchodzenia; własna marka recenzowanej apki jest pomijana.",
+    ),
     "dev_concentration": (
         "Koncentracja wydawców",
         "**Co to jest:** czy niszę kontroluje 10 niezależnych firm, czy 1 firma "
@@ -344,6 +428,9 @@ GLOSSARY = [
     ("Koncentracja wydawców", "Czy niszę trzyma 1 firma (trudno) czy wiele (łatwiej)."),
     ("Luka lokalizacyjna", "Duzi konkurenci tylko po angielsku = nisza językowa."),
     ("Psująca się apka", "Bieżąca wersja oceniana dużo gorzej niż średnia lifetime."),
+    ("WTP Score", "Ilu PŁACĄCYCH użytkowników jest niezadowolonych z umowy (0–100)."),
+    ("Ból pieniężny", "Recenzje o cenie, paywallu, subskrypcji lub rozliczeniach."),
+    ("Gra", "Nazwana strategia odebrania płacących użytkowników konkretnej apce."),
 ]
 
 

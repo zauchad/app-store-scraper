@@ -1,10 +1,23 @@
 # Market Research Intelligence Platform
 
-Automatyczne wykrywanie **nisz w App Store**, w których istnieje popyt, a obecne
-aplikacje zawodzą. System nie tylko zbiera dane — generuje **actionable insights**:
-Executive Summary, główne problemy użytkowników, brakujące funkcje, sugerowany
-kierunek rozwoju Twojej aplikacji oraz **ocenę wykonalności marketingowej** przy
-Twoim budżecie.
+Automatyczne wykrywanie **nisz w App Store**, w których istnieje popyt, ludzie
+już płacą, a obecne aplikacje zawodzą — i sprawdzanie, **czy zapłacą Tobie**,
+zanim napiszesz kod.
+
+Dashboard zaczyna się od prostego trybu:
+
+- **Start** — jedno pytanie: *czy na tej niszy da się zarobić?* Pięć sprawdzeń
+  🟢🟡🔴, werdykt **TESTUJ / OSTROŻNIE / ODPUŚĆ**, sugerowana cena, szacunek
+  przychodu, konkretne apki do przejęcia, **wyszukiwarka fraz App Store** z
+  gotowym tytułem / podtytułem / słowami kluczowymi oraz drabina walidacji z
+  kosztami i progami „idź dalej”.
+- **Jak zacząć** — poradnik od pomysłu do klientów z App Store (SEO, dobra apka,
+  strona produktu, tydzień startu, rytm po premierze).
+- **Zaawansowane** — Radar kategorii, Analiza kategorii, Mikro-nisze, Kto
+  zapłaci?, Zmiany.
+
+📚 Badanie, na którym opierają się benchmarki i progi:
+[docs/research/](docs/research/README.md) · 🗺️ Plan rozwoju: [ROADMAP.md](ROADMAP.md)
 
 ## Dlaczego to działa (model dwupoziomowy)
 
@@ -212,12 +225,17 @@ albo włącz płatny plan.
 
 ```mermaid
 flowchart LR
-  A["Apple iTunes (RSS charts + Lookup + reviews)"] --> B[Scraper / Ingest]
+  A["Apple: RSS charts, Lookup/Search, reviews RSS"] --> B[Scraper / Ingest]
+  P["Apple: product pages (IAP prices, rating histogram)"] --> B
+  H["Apple: search autocomplete"] --> K[Keyword finder]
   B --> C[(PostgreSQL / SQLite)]
-  C --> D["Level 1: Metrics + Opportunity Score + Marketing"]
-  C --> E["Level 2: LLM synthesis (Gemini)"]
-  D --> F[Streamlit Dashboard]
+  C --> D["Level 1: Opportunity Score + marketing"]
+  C --> W["WTP mining + pricing + benchmarks"]
+  C --> E["Level 2: LLM synthesis (Gemini, optional)"]
+  D --> F[Streamlit: Start / Jak zacząć / Zaawansowane]
+  W --> F
   E --> F
+  K --> F
   G["GitHub Actions (daily cron)"] --> B
 ```
 
@@ -240,6 +258,7 @@ python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env          # opcjonalnie wpisz GEMINI_API_KEYS
 python run.py scan            # Poziom 1: scrape + Opportunity Score (SQLite)
+python run.py pricing         # cenniki konkurencji (ceny planów, histogram ocen)
 python run.py deep-dive       # Poziom 2: analiza LLM (wymaga GEMINI_API_KEYS)
 streamlit run dashboard/app.py
 ```
@@ -247,23 +266,22 @@ streamlit run dashboard/app.py
 Bez klucza LLM Poziom 1 (heatmapa okazji + marketing) działa w pełni; Deep Dive
 pokaże instrukcję, jak go włączyć.
 
-### Dashboard (dla laika)
+### Dashboard
 
-Nawigacja to górny pasek „pigułek" (jak zwykły website), a nie sidebar-radio:
+Górny pasek nawigacji:
 
-- **📡 Radar okazji** — ranking nisz, mapa popyt×jakość, rekomendacja na start,
-  breakouty i spadki jakości.
-- **🔬 Głęboka analiza** — dla wybranej niszy: problemy użytkowników, brakujące
-  funkcje, trend jakości oraz **do 5 kandydatów „sklonuj i ulepsz"** (apki z
-  udowodnionym popytem, ale wykorzystywalną słabością — z linkiem do App Store i
-  konkretnym pomysłem „jak wygrać").
-- **🎯 Mikro-nisze** — **klikasz wiersz** w rankingu, żeby zobaczyć szczegóły
-  frazy + kandydatów do ulepszenia.
-- **📈 Co się zmieniło** — cotygodniowy digest.
+| Strona | Do czego |
+|---|---|
+| **Start** (domyślna) | Werdykt dla niszy, cena, przychód, apki do przejęcia, wyszukiwarka fraz, drabina walidacji |
+| **Jak zacząć** | Poradnik: wyszukiwanie w App Store, dobra apka, checklista strony, start, po starcie |
+| Zaawansowane → **Radar kategorii** | Ranking nisz, mapa popyt × jakość, breakouty, spadki jakości |
+| Zaawansowane → **Analiza kategorii** | Problemy użytkowników, brakujące funkcje, do 5 kandydatów „sklonuj i ulepsz” |
+| Zaawansowane → **Mikro-nisze** | Walidacja konkretnych fraz (kliknij wiersz → szczegóły) |
+| Zaawansowane → **Kto zapłaci?** | Gotowość do zapłaty z recenzji: sygnały, ceny, „zagrania”, lista życzeń, dowody |
+| Zaawansowane → **Zmiany** | Cotygodniowy digest |
 
-Dodatkowo: każda sekcja ma przycisk **„ℹ️ Na jakich danych?"** otwierający modal
-ze źródłem i wzorem każdego wskaźnika (pełna transparentność), wszystkie apki są
-podlinkowane do App Store, a w sidebarze jest **słowniczek pojęć**.
+Każda sekcja ma **„ℹ️ Na jakich danych?”** (źródło i wzór wskaźnika), wszystkie
+apki są podlinkowane do App Store, a w sidebarze jest słowniczek pojęć.
 
 ## CLI
 
@@ -277,6 +295,8 @@ python run.py discover              # Poziom 3: auto-drążenie top kategorii w 
 python run.py keywords --terms "..."  # ręczna walidacja mikro-nisz
 python run.py retention            # downsampling starych snapshotów (płaska baza)
 python run.py digest               # cotygodniowy brief "co się zmieniło"
+python run.py pricing --limit 250   # cenniki konkurencji ze stron App Store (raz w tyg. na apkę)
+python run.py wtp --genre 6013      # raport "kto zapłaci?" z recenzji (markdown)
 python run.py all                   # scan + deep-dive + discover + retention (pełny job)
 ```
 
@@ -315,6 +335,9 @@ Wygeneruj darmowy klucz (lub kilka) na [aistudio.google.com/apikey](https://aist
    `DEEP_DIVE_TOP_K`.
 4. Workflow [.github/workflows/daily-scan.yml](.github/workflows/daily-scan.yml)
    uruchomi się codziennie (05:10 UTC) — albo ręcznie przez *Run workflow*.
+   Kroki: skan US (z recenzjami) i PL, cenniki konkurencji (maks. 250 stron
+   App Store/dzień, błąd nie przerywa joba), deep-dive LLM, mikro-nisze,
+   retencja, digest. Całość trwa ~20–30 min (limit 60 min).
 
 ### 4. Dashboard — Streamlit Community Cloud
 
@@ -357,19 +380,18 @@ otwórz dashboard.
   [src/scraper/categories.py](src/scraper/categories.py). To filtr „czy w ogóle
   Cię na to stać", nie prognoza.
 
-## WAŻNE: dostęp do tekstu recenzji (stan 2026)
+## Dostęp do tekstu recenzji (stan: grudzień 2026)
 
-Zweryfikowane na żywo podczas budowy: **darmowy, anonimowy dostęp do TEKSTU
-recenzji jest w 2026 martwy** — klasyczny RSS Apple (`.../rss/customerreviews/...`)
-zwraca pusty feed dla wszystkich testowanych apek, a wewnętrzne AMP API wymaga
-tokena, który Apple utwardziło. Dotyczy to też popularnych bibliotek (używają
-tego samego martwego RSS).
+Klasyczny RSS recenzji Apple (`.../rss/customerreviews/...`) bywał pusty w
+2026, ale w **grudniu 2026 znów zwracał tekst** (skan zebrał ~22 tys. recenzji
+z ~400 apek). Traktuj go jako źródło *best effort*: może zniknąć bez
+ostrzeżenia, dlatego system działa też bez niego.
 
-Dlatego Poziom 2 (LLM) działa w **dwóch trybach**, wybieranych automatycznie:
+Poziom 2 (LLM) działa w **dwóch trybach**, wybieranych automatycznie:
 
 - **MODE A — recenzje** (preferowany): pełne pain-pointy z recenzji 1-3 gwiazdki.
   Wymaga tekstu recenzji → podepnij tani provider (patrz niżej).
-- **MODE B — pozycjonowanie konkurencji** (darmowy fallback, działa DZIŚ): LLM
+- **MODE B — pozycjonowanie konkurencji** (darmowy fallback, gdy brak recenzji): LLM
   analizuje **opisy konkurentów** (darmowe z iTunes Lookup) + sygnały ilościowe
   i wnioskuje luki w pozycjonowaniu oraz słabe punkty liderów.
 
@@ -405,12 +427,10 @@ konfiguracja — zero zmian w kodzie pipeline'u/dashboardu.
 - **CPI/prawdopodobieństwo**: heurystyki do rankowania, nie prognozy księgowe.
 - **Momentum**: wymaga historii — wartość rośnie po kilku dniach skanów.
 
-## Roadmap (faza 2+)
+## Roadmap
 
-- FastAPI + React (gdy pojawi się potrzeba API/klientów zewnętrznych).
-- Scraper recenzji z renderowanej strony (Playwright) jako fallback.
-- Google Play jako drugie źródło (cross-platform walidacja niszy).
-- Alerty (Slack/e-mail) gdy nowa nisza przekroczy próg Opportunity Score.
+Zobacz [ROADMAP.md](ROADMAP.md) — zrobione, priorytety (m.in. migracja Apple
+Ads API przed **26.01.2027**), dalsze kroki i znane problemy.
 
 ## Monetyzacja
 
@@ -439,3 +459,42 @@ python run.py billing-check --simulate-webhook --user-id YOUR_SUPABASE_UUID
 python run.py funnel --days 30      # rejestracja → paywall → zakup
 pytest tests/ -v
 ```
+
+## Jak liczona jest strona „Start”
+
+| Sprawdzenie | Dane | Zielone, gdy |
+|---|---|---|
+| Czy ludzie tego chcą? | liczba ocen apek w top (popyt) | wynik popytu ≥ 0,60 |
+| Czy ktoś już zarabia? | udział apek w rankingu przychodów, % sprzedających zakupy w apce | ≥ 45% w rankingu lub ≥ 60% z zakupami |
+| Czy płacący są niezadowoleni? | % recenzji o cenie/rozliczeniach/paywallu, % ocen 1–2★ | ≥ 12% recenzji lub ≥ 8% ocen |
+| Czy mały gracz może wejść? | contestability, liczba gigantów (> 3 mln ocen) | ≥ 0,35 i < 2 gigantów |
+| Czy płatna reklama się zwraca? | przychód z instalacji w 1. roku ÷ koszt instalacji Apple Ads | ≥ 1,0 |
+
+Werdykt: 2 pkt za 🟢, 1 za 🟡; ≥ 7/10 = TESTUJ, ≥ 4 = OSTROŻNIE, brak popytu
+lub pieniędzy = ODPUŚĆ. Progi są jawnymi stałymi w `src/analysis/scorecard.py`.
+Benchmarki (`src/analysis/benchmarks.py`) to mediany RevenueCat *State of
+Subscription Apps 2026*, Adapty 2026 i AppTweak (Apple Ads 2025, US) —
+źródła i ograniczenia w [docs/research/](docs/research/README.md).
+
+**Cenniki konkurencji** (`python run.py pricing`) pochodzą z publicznych stron
+App Store: ceny zakupów w apce, pełny histogram ocen, pozycja w rankingu. Każda
+apka jest odświeżana najwyżej raz w tygodniu, 1,5 s przerwy między zapytaniami,
+w CI maks. 250 stron dziennie (regulamin Apple ogranicza automatyzację).
+
+**Wyszukiwarka fraz (App Store SEO)** — wpisz 1–2 słowa („habit tracker”).
+Narzędzie pobiera podpowiedzi App Store (fraza + a…z), ocenia konkurencję w top
+10 dla każdej frazy (oceny liderów, fraza w tytułach, przestarzali / słabo
+oceniani liderzy), odfiltrowuje wyszukiwania marek i układa gotowy tytuł (30),
+podtytuł (30) i pole słów kluczowych (100 znaków) bez powtórzeń
+(`src/analysis/keyword_finder.py`). Popularność to przybliżenie z kolejności
+podpowiedzi, nie liczba wyszukiwań.
+
+### Prawdziwa popularność fraz z Apple Ads (opcjonalnie)
+
+- **Ręcznie (bez API):** konto Apple Ads *Advanced* → szkic kampanii Search
+  Results (nie uruchamiaj) → krok słów kluczowych pokazuje popularność.
+- **Przez API:** wymaga **osobnego konta Apple** zaproszonego z rolą *API
+  Account Read Only* (właściciel konta nie może korzystać z API sam), klucza
+  EC P-256 (`openssl ecparam -genkey -name prime256v1 -noout -out private-key.pem`,
+  klucz trzymaj poza repo) i zmiennych `ASA_*` w `.env`. Stare API przestaje
+  działać **26.01.2027** — migracja jest w [ROADMAP.md](ROADMAP.md).

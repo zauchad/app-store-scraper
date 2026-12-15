@@ -81,6 +81,16 @@ def build_niche_report(genre_id: int) -> str:
                 lines += ["", f"> „{t.example}” — o *{t.example_app}*"]
         lines.append("")
 
+    try:
+        from src.analysis.wtp import mine_wtp
+        from src.pipeline.wtp_report import wtp_section
+
+        wtp = mine_wtp(genre_id=genre_id)
+        if wtp.n_reviews:
+            lines += wtp_section(wtp, top=5)
+    except Exception:  # noqa: BLE001 - the report must render even if mining fails
+        pass
+
     insight = latest_insight(genre_id)
     if insight is not None:
         lines += ["## Analiza AI", insight.executive_summary or "", ""]
