@@ -12,7 +12,7 @@ Everything else lives under "Zaawansowane" in the top menu.
 """
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Tuple
 
 import pandas as pd
 import streamlit as st
@@ -20,6 +20,7 @@ import streamlit as st
 from dashboard.wtp_page import _country, _load_store, _md_safe, _usd
 from src.analysis.benchmarks import ALL as BENCH_ALL
 from src.analysis.benchmarks import unit_economics
+from src.analysis.keyword_finder import FinderResult, find_terms
 from src.analysis.pricing import category_pricing, latest_pricing_df
 from src.analysis.scorecard import (
     GREEN,
@@ -118,6 +119,8 @@ def page_start() -> None:
     else:
         _render_targets(meta["wtp"], gid)
         st.divider()
+    _render_keyword_finder(cc)
+    st.divider()
     _render_ladder(card)
     _render_footer(meta)
 
@@ -250,3 +253,87 @@ def _render_footer(meta: Dict) -> None:
         + "Benchmarki rynkowe: RevenueCat 2026, Adapty 2026, AppTweak 2025 (mediany, "
         "dane za 2025). To kierunek, nie prognoza — potwierdź krokami walidacji."
         if when is not None else "")
+
+
+# --------------------------------------------------------------------------- #
+#  Search-term finder (App Store SEO)
+# --------------------------------------------------------------------------- #
+@st.cache_data(ttl=86_400, show_spinner=False)
+def _find_terms(seed: str, brand: str, country: str) -> FinderResult:
+    return find_terms(seed, country=country, brand=brand)
+
+
+_STATUS_LABEL = {"green": "🟢 bierz", "yellow": "🟡 może", "red": "🔴 trudna"}
+
+
+def _render_keyword_finder(cc: str) -> None:
+    st.markdown("#### Jakie frazy wpisują ludzie? (App Store SEO)")
+    st.caption("Wpisz 1–2 słowa opisujące, co robi Twoja apka (po angielsku, np. "
+               "„invoice”, „habit tracker”). Sprawdzimy podpowiedzi App Store, kto dziś "
+               "wygrywa każdą frazę i ułożymy gotowy tytuł, podtytuł i słowa kluczowe. "
+               "Ok. 10 sekund, bez klucza API.")
+    with st.form("kw_finder", border=False):
+        a, b, c = st.columns([3, 2, 1], vertical_alignment="bottom")
+        seed = a.text_input("Czym zajmuje się apka?", placeholder="np. habit tracker",
+                            max_chars=40)
+        brand = b.text_input("Nazwa marki (opcjonalnie)", placeholder="np. Tally",
+                             max_chars=20)
+        go = c.form_submit_button("Szukaj fraz", type="primary", width="stretch")
+    if go and seed.strip():
+        st.session_state["kw_seed"] = (seed.strip(), brand.strip())
+    if "kw_seed" not in st.session_state:
+        return
+    seed, brand = st.session_state["kw_seed"]
+    with st.spinner(f"Sprawdzam frazy dla „{seed}”…"):
+        res = _find_terms(seed, brand, cc)
+    if not res.terms:
+        st.warning("App Store nie podpowiada nic dla tej frazy — spróbuj prostszego, "
+                   "angielskiego słowa.")
+        return
+    if cc != "us":
+        st.caption("Podpowiedzi pochodzą z amerykańskiego App Store; wyniki wyszukiwania "
+                   f"— ze sklepu {cc.upper()}.")
+
+    if res.listing:
+        L = res.listing
+        with st.container(border=True):
+            st.markdown("**Gotowy szkic strony w App Store** — skopiuj do App Store Connect")
+            t1, t2 = st.columns(2)
+            with t1:
+                st.caption(f"Nazwa ({len(L.title)}/30)")
+                st.code(L.title, language=None)
+            with t2:
+                st.caption(f"Podtytuł ({len(L.subtitle)}/30)")
+                st.code(L.subtitle or "—", language=None)
+            st.caption(f"Słowa kluczowe ({len(L.keywords)}/100)")
+            st.code(L.keywords, language=None, wrap_lines=True)
+            for n in L.notes:
+                st.caption("• " + n)
+
+    good = [t for t in res.terms if not t.branded]
+    show_brands = st.toggle("Pokaż też wyszukiwania marek konkurencji",
+                            value=False, key="kw_brands")
+    rows = res.terms if show_brands else good
+    st.dataframe(pd.DataFrame({
+        "Fraza": [t.term for t in rows],
+        "Ocena": [_STATUS_LABEL[t.status] if not t.branded else "⚪ marka" for t in rows],
+        "Szansa": [t.opportunity for t in rows],
+        "Popularność": [t.popularity for t in rows],
+        "Typowy rywal (ocen)": [t.median_ratings for t in rows],
+        "Fraza w tytule (top 10)": [f"{t.title_matches}/10" for t in rows],
+        "Lider": [t.top_apps[0]["name"] if t.top_apps else "—" for t in rows],
+        "Dlaczego": [t.why for t in rows],
+    }), hide_index=True, width="stretch", column_config={
+        "Szansa": st.column_config.ProgressColumn(
+            "Szansa", min_value=0, max_value=100, format="%.0f",
+            help="Popularność × (1 − trudność), premia gdy liderzy są przestarzali "
+                 "lub słabo oceniani."),
+        "Popularność": st.column_config.ProgressColumn(
+            "Popularność", min_value=0, max_value=1, format="%.2f",
+            help="Przybliżenie z kolejności podpowiedzi App Store (nie liczba wyszukiwań)."),
+    })
+    n_green = sum(1 for t in good if t.status == "green")
+    st.caption(
+        f"Sprawdzono {len(res.terms)} z {res.n_candidates} podpowiedzi. "
+        f"{n_green} fraz 🟢 — zacznij od nich: to długi ogon, w którym nowa apka może "
+        "wejść do top 10. Ogólne frazy (🔴) zostaw na później, gdy apka zbierze oceny.")

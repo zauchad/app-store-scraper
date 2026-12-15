@@ -457,3 +457,11 @@ Benchmarki (`src/analysis/benchmarks.py`) to mediany z RevenueCat *State of
 Subscription Apps 2026*, Adapty 2026 i AppTweak (Apple Ads 2025, US). Progi
 werdyktu są jawnymi stałymi w `src/analysis/scorecard.py`. Pozostałe widoki są w
 menu **Zaawansowane**.
+
+**Wyszukiwarka fraz (App Store SEO)** — na stronie Start wpisz 1–2 słowa
+(„habit tracker”). Narzędzie pobiera podpowiedzi App Store (fraza + a…z),
+ocenia konkurencję w top 10 dla każdej frazy, odfiltrowuje wyszukiwania marek i
+układa gotowy tytuł (30), podtytuł (30) i pole słów kluczowych (100 znaków)
+(`src/analysis/keyword_finder.py`). Strona **Jak zacząć** to poradnik: jak działa
+wyszukiwanie w App Store, jak zbudować apkę, która rankuje i konwertuje,
+checklista strony produktu, plan tygodnia startu i rytm po premierze.

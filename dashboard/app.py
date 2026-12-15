@@ -72,6 +72,7 @@ from src.reporting import (  # noqa: E402
 from dashboard.account_page import page_account  # noqa: E402
 from dashboard.wtp_page import page_wtp  # noqa: E402
 from dashboard.start_page import page_start  # noqa: E402
+from dashboard.howto_page import page_howto  # noqa: E402
 from dashboard.auth import (  # noqa: E402
     init_auth,
     is_logged_in,
@@ -1425,7 +1426,10 @@ render_sidebar()
 # Simple mode first: one page answers "can I make money here?". Everything
 # else is grouped under "Zaawansowane" (a dropdown in the top navigation).
 _nav_pages = {
-    "": [st.Page(page_start, title="Start", icon=":material/flag:", default=True)],
+    "": [
+        st.Page(page_start, title="Start", icon=":material/flag:", default=True),
+        st.Page(page_howto, title="Jak zacząć", icon=":material/school:"),
+    ],
     "Zaawansowane": [
         st.Page(page_radar, title="Radar kategorii", icon=":material/radar:"),
         st.Page(page_deep, title="Analiza kategorii", icon=":material/biotech:"),
