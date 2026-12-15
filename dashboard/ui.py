@@ -307,25 +307,25 @@ METHODOLOGY = {
         "propozycji AI, które trzeba dopiero zweryfikować).\n\n"
         "**Dane źródłowe:** endpoint MZSearchHints (autocomplete Apple).",
     ),
-    "reddit_demand": (
-        "Popyt na Reddicie (upstream)",
-        "**Co to jest:** posty w stylu „is there an app for…\", „looking for "
-        "an app…\" — ludzie proszą o aplikację, zanim nisza będzie widoczna "
-        "w danych App Store. Dużo świeżych postów = potwierdzony, rosnący "
-        "problem.\n\n"
-        "**Dane źródłowe:** oficjalne API Reddita (darmowa aplikacja typu "
-        "script, 100 zapytań/min). Sygnał pomocniczy — nie wpływa na scoring.",
+    "hn_demand": (
+        "Co mówią ludzie (Hacker News)",
+        "**Co to jest:** wątki „Ask HN” o narzędziach dla danego tematu, premiery "
+        "„Show HN” (konkurencja indie) oraz komentarze, w których prośba („is "
+        "there an app”, „I'd pay”, „alternative to”) pada w tym samym zdaniu co "
+        "temat.\n\n"
+        "**Dane źródłowe:** publiczne API HN Algolia — darmowe, bez konta. Sygnał "
+        "pomocniczy (nie wpływa na scoring); mocny dla apek do pracy, słaby dla "
+        "nisz konsumenckich.",
     ),
     "asa_popularity": (
         "Apple Ads search popularity",
         "**Co to jest:** oficjalny wskaźnik popularności wyszukiwań Apple "
-        "(5–100) — najdokładniejszy dostępny sygnał wolumenu w App Store.\n\n"
+        "(1–100) — najdokładniejszy dostępny sygnał wolumenu w App Store.\n\n"
         "**Koszt:** darmowe konto Apple Ads (bez wydawania na reklamy). Po "
-        "ustawieniu `VOLUME_PROVIDER=asa` zastępuje proxy autocomplete; przy "
-        "braku danych (Apple zwraca score tylko dla fraz ≥35) automatyczny "
-        "fallback do proxy.\n\n"
-        "**Uwaga:** od października 2025 Apple ukrywa score dla nisz o małym "
-        "wolumenie — brak wartości nie znaczy „zero popytu\".",
+        "ustawieniu `VOLUME_PROVIDER=asa` zastępuje proxy autocomplete.\n\n"
+        "**Uwaga:** Apple podaje wartość tylko dla ~500 najpopularniejszych fraz "
+        "na kategorię (najniższe ≈ 50) — brak wartości znaczy „rzadziej "
+        "wyszukiwana”, nie „zero popytu”.",
     ),
     "niche_checklist": (
         "Checklist weryfikacji niszy (5 pytań)",

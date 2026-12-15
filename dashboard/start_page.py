@@ -347,6 +347,12 @@ def _render_keyword_finder(cc: str, gid: int) -> None:
     else:
         st.caption("Popularność przybliżona z podpowiedzi App Store. Podłącz Apple Ads "
                    "(zmienne ASA_* w .env), żeby dostać oficjalne wartości.")
+    hn_key = f"hn_start_{seed}"
+    if st.button(f"🗣️ Co mówią ludzie o „{seed}”? (Hacker News)", key=f"btn_{hn_key}"):
+        st.session_state[hn_key] = True
+    if st.session_state.get(hn_key):
+        from dashboard.hn_ui import render_hn_demand
+        render_hn_demand(seed)
     n_green = sum(1 for t in good if t.status == "green")
     st.caption(
         f"Sprawdzono {len(res.terms)} z {res.n_candidates} podpowiedzi. "

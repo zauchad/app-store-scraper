@@ -83,9 +83,6 @@ class Settings(BaseSettings):
     # Apple Ads org / ad account id (sent as X-AP-Context: adAccountId=...).
     asa_org_id: str = ""
 
-    # --- Reddit demand mining (FREE: script app at reddit.com/prefs/apps) ---
-    reddit_client_id: str = ""
-    reddit_client_secret: str = ""
 
     # --- Digest delivery (both optional; free) ---
     slack_webhook_url: str = ""
