@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import List
 
 from src.analysis.opportunity import ScoredCategory, compute_and_store
+from src.config import settings
 from src.db.session import init_db
 from src.logging_config import get_logger
 from src.scraper.ingest import scrape_all
