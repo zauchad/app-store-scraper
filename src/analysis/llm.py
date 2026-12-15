@@ -187,6 +187,14 @@ class GeminiClient:
                     )
                     time.sleep(min(delay, 60))
                     continue
+                # Temporary overload ("high demand", 503): back off and retry.
+                is_busy = "503" in msg or "UNAVAILABLE" in msg or "high demand" in msg.lower()
+                if is_busy and attempt < retries:
+                    delay = 5 * (attempt + 1)
+                    logger.warning("Gemini overloaded (503) on %s; retrying in %ds [%d/%d]",
+                                   key_label, delay, attempt + 1, retries)
+                    time.sleep(delay)
+                    continue
                 raise LLMError(f"Gemini call failed: {exc}") from exc
         raise LLMError("Gemini call failed after retries")
 
