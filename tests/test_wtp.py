@@ -287,3 +287,25 @@ def test_mine_wtp_from_database(wtp_db):
 
     md = build_wtp_report(genre_id=6000)
     assert "Invoice Maker" in md and "Kto zapłaci?" in md
+
+
+# --------------------------------------------------------------------------- #
+#  Dashboard output hardening (untrusted review text)
+# --------------------------------------------------------------------------- #
+def test_markdown_escape_keeps_only_our_highlight():
+    from dashboard.wtp_page import _md_safe
+
+    out = _md_safe("I **would pay** [x](http://evil) $5 *now*")
+    assert "**would pay**" in out
+    assert r"\[x\]\(http://evil\)" in out
+    assert r"\$5" in out and r"\*now\*" in out
+
+
+def test_csv_export_neutralises_formulas():
+    import pandas as pd
+
+    from dashboard.wtp_page import _csv_safe
+
+    csv = _csv_safe(pd.DataFrame({"q": ["=HYPERLINK(1)", "ok", "@cmd"], "n": [1, 2, 3]}))
+    text = csv.decode()
+    assert "'=HYPERLINK(1)" in text and "'@cmd" in text and "\nok," in text

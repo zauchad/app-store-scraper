@@ -21,7 +21,12 @@ import plotly.graph_objects as go
 import streamlit as st
 
 import dashboard.ui as ui
-from dashboard.billing_ui import limit_radar_apps, render_csv_gate, render_radar_pro_upsell
+from dashboard.billing_ui import (
+    _pro_access,
+    limit_radar_apps,
+    render_csv_gate,
+    render_radar_pro_upsell,
+)
 from dashboard.theme import (
     CAUTION,
     CHART_GRID,
@@ -34,6 +39,7 @@ from dashboard.theme import (
     TEXT,
 )
 from src.analysis.wtp import SIGNALS, WTPResult
+from src.billing.credits import monetization_active
 from src.reporting import (
     has_any_data,
     latest_keyword_scores_df,
@@ -78,9 +84,35 @@ def _num(x) -> str:
         return "—"
 
 
+_MD_SPECIAL = re.compile(r"([\\`*_\[\]()#+!<>|$~{}=-])")
+
+
+def _md_escape(text: str) -> str:
+    """Escape every markdown control character in untrusted text (reviews, app
+    names): no links, images, emphasis or LaTeX ($) can be injected."""
+    return _MD_SPECIAL.sub(r"\\\1", (text or "").replace("\n", " "))
+
+
 def _md_safe(text: str) -> str:
-    """Escape `$` so Streamlit markdown does not render prices as LaTeX."""
-    return (text or "").replace("$", r"\$")
+    """Untrusted text for markdown, keeping only OUR `**match**` highlighting.
+
+    Snippets from src.analysis.wtp wrap the matched phrase in `**`; every other
+    character comes from a stranger's review and is escaped.
+    """
+    parts = (text or "").split("**")
+    return "**".join(_md_escape(p) for p in parts) if len(parts) % 2 == 1 \
+        else _md_escape(text)
+
+
+def _csv_safe(df: pd.DataFrame) -> bytes:
+    """CSV export hardened against formula injection (=, +, -, @ in Excel)."""
+    out = df.copy()
+    for col in out.columns:
+        if not pd.api.types.is_numeric_dtype(out[col]):
+            out[col] = out[col].map(
+                lambda v: "'" + v if isinstance(v, str) and v[:1] in ("=", "+", "-", "@",
+                                                                     "\t", "\r") else v)
+    return out.to_csv(index=False).encode("utf-8")
 
 
 def _plain(text: str) -> str:
@@ -244,6 +276,15 @@ def page_wtp() -> None:
         view = view[view["grossing"] | (view["price"] > 0)]
 
     _render_headline(res, view)
+    if monetization_active() and not _pro_access():
+        # Every section below names apps / quotes reviews -> one gate for all,
+        # so no sibling section can leak what the ranking table hides.
+        st.divider()
+        st.info("🔒 Pełna analiza „Kto zapłaci?” — ranking celów, kotwice cenowe, "
+                "lista życzeń, konkurenci i eksplorator cytatów — jest dostępna "
+                "w planie **Pro**.")
+        render_radar_pro_upsell(hidden=max(len(view), 1), kind="celów WTP")
+        return
     st.divider()
     if scope == "Cały sklep" and res.categories:
         _render_categories(res)
@@ -382,7 +423,7 @@ def _render_app_ranking(res: WTPResult, view: pd.DataFrame) -> None:
     b1, b2 = st.columns([1, 4])
     if render_csv_gate():
         b1.download_button(
-            "⬇️ CSV", data=view.drop(columns=["giant"]).to_csv(index=False).encode("utf-8"),
+            "⬇️ CSV", data=_csv_safe(view.drop(columns=["giant"])),
             file_name="wtp-ranking.csv", mime="text/csv", key="wtp_csv_rank")
     with b2:
         ui.how_button(["wtp_score", "wtp_plays"], key="wtp_how_rank")
@@ -656,6 +697,6 @@ def _render_evidence(res: WTPResult) -> None:
         st.dataframe(edf.head(500), hide_index=True, width="stretch", height=380,
                      column_config={"Cytat": st.column_config.TextColumn(width="large")})
         if render_csv_gate():
-            st.download_button("⬇️ CSV cytatów", data=edf.to_csv(index=False).encode("utf-8"),
+            st.download_button("⬇️ CSV cytatów", data=_csv_safe(edf),
                                file_name="wtp-dowody.csv", mime="text/csv",
                                key="wtp_csv_ev")
