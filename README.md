@@ -240,6 +240,7 @@ python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env          # opcjonalnie wpisz GEMINI_API_KEYS
 python run.py scan            # Poziom 1: scrape + Opportunity Score (SQLite)
+python run.py pricing         # cenniki konkurencji (ceny planów, histogram ocen)
 python run.py deep-dive       # Poziom 2: analiza LLM (wymaga GEMINI_API_KEYS)
 streamlit run dashboard/app.py
 ```
@@ -277,6 +278,8 @@ python run.py discover              # Poziom 3: auto-drążenie top kategorii w 
 python run.py keywords --terms "..."  # ręczna walidacja mikro-nisz
 python run.py retention            # downsampling starych snapshotów (płaska baza)
 python run.py digest               # cotygodniowy brief "co się zmieniło"
+python run.py pricing --limit 250   # cenniki konkurencji ze stron App Store (raz w tyg. na apkę)
+python run.py wtp --genre 6013      # raport "kto zapłaci?" z recenzji (markdown)
 python run.py all                   # scan + deep-dive + discover + retention (pełny job)
 ```
 
@@ -439,3 +442,18 @@ python run.py billing-check --simulate-webhook --user-id YOUR_SUPABASE_UUID
 python run.py funnel --days 30      # rejestracja → paywall → zakup
 pytest tests/ -v
 ```
+
+## Tryb prosty: strona „Start”
+
+Domyślna strona dashboardu odpowiada na jedno pytanie: **czy na tej niszy da się
+zarobić?** Pięć sprawdzeń (🟢/🟡/🔴) — popyt, czy ktoś już zarabia, czy płacący są
+niezadowoleni, czy mały gracz może wejść, czy płatna reklama się zwraca — daje
+werdykt **TESTUJ / OSTROŻNIE / ODPUŚĆ**, sugerowaną cenę (rynek + cenniki
+konkurencji + recenzje), szacunek przychodu dla N instalacji/mies., konkretne apki
+do przejęcia oraz **drabinę walidacji** (rozmowy → landing z ceną → przedsprzedaż
+→ minimalna apka + Apple Ads) z kosztami i progami „idź dalej”.
+
+Benchmarki (`src/analysis/benchmarks.py`) to mediany z RevenueCat *State of
+Subscription Apps 2026*, Adapty 2026 i AppTweak (Apple Ads 2025, US). Progi
+werdyktu są jawnymi stałymi w `src/analysis/scorecard.py`. Pozostałe widoki są w
+menu **Zaawansowane**.

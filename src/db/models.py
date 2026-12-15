@@ -152,6 +152,37 @@ class Review(Base):
     fetched_at: Mapped[datetime] = mapped_column(DateTime, default=func.now())
 
 
+class AppPricing(Base):
+    """Competitor price list + full rating histogram, from the App Store page.
+
+    Analytical purpose: what competitors ACTUALLY charge (IAP names + prices),
+    whether they offer lifetime / weekly plans, and how unhappy their whole
+    rating population is (1-2 star share). One row per fetch -> history, so
+    price hikes are detectable (fresh opening when paired with angry reviews).
+    """
+
+    __tablename__ = "app_pricing"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    app_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("apps.id"), index=True)
+    country: Mapped[str] = mapped_column(String(8), default="us", index=True)
+    captured_at: Mapped[datetime] = mapped_column(DateTime, default=func.now(), index=True)
+    ok: Mapped[bool] = mapped_column(Boolean, default=True)
+    has_iap: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
+    # [{"name": str, "price": float|None, "price_text": str, "period": str|None}]
+    iap_items: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    min_price: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    max_price: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    has_weekly: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
+    has_lifetime: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
+    # Full star histogram [5,4,3,2,1] + derived dissatisfaction share.
+    rating_counts: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    low_star_share: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    chart_position: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    chart_caption: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    error: Mapped[Optional[str]] = mapped_column(String(256), nullable=True)
+
+
 class CategoryScore(Base):
     """Quantitative opportunity metrics per category, per run (Level 1).
 

@@ -71,6 +71,7 @@ from src.reporting import (  # noqa: E402
 )
 from dashboard.account_page import page_account  # noqa: E402
 from dashboard.wtp_page import page_wtp  # noqa: E402
+from dashboard.start_page import page_start  # noqa: E402
 from dashboard.auth import (  # noqa: E402
     init_auth,
     is_logged_in,
@@ -1421,15 +1422,20 @@ if _on_landing:
 
 render_sidebar()
 
-_nav_pages = [
-    st.Page(page_radar, title="Radar", icon=":material/radar:", default=True),
-    st.Page(page_deep, title="Analiza", icon=":material/biotech:"),
-    st.Page(page_micro, title="Mikro-nisze", icon=":material/target:"),
-    st.Page(page_wtp, title="Kto zapłaci?", icon=":material/payments:"),
-    st.Page(page_digest, title="Zmiany", icon=":material/trending_up:"),
-]
+# Simple mode first: one page answers "can I make money here?". Everything
+# else is grouped under "Zaawansowane" (a dropdown in the top navigation).
+_nav_pages = {
+    "": [st.Page(page_start, title="Start", icon=":material/flag:", default=True)],
+    "Zaawansowane": [
+        st.Page(page_radar, title="Radar kategorii", icon=":material/radar:"),
+        st.Page(page_deep, title="Analiza kategorii", icon=":material/biotech:"),
+        st.Page(page_micro, title="Mikro-nisze", icon=":material/target:"),
+        st.Page(page_wtp, title="Kto zapłaci?", icon=":material/payments:"),
+        st.Page(page_digest, title="Zmiany", icon=":material/trending_up:"),
+    ],
+}
 if settings.monetization_enabled:
-    _nav_pages.append(
+    _nav_pages[""].append(
         st.Page(page_account, title="Konto", icon=":material/account_circle:")
     )
 

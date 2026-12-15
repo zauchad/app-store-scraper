@@ -119,6 +119,12 @@ def main(argv=None) -> int:
     p_kw.add_argument("--genre", type=int, default=None, help="Category genre id")
     p_kw.add_argument("--n", type=int, default=15, help="How many keywords to generate")
 
+    p_price = sub.add_parser("pricing", help="Competitor price lists from App Store pages")
+    p_price.add_argument("--country", type=str, default="us")
+    p_price.add_argument("--max-age-days", type=int, default=7,
+                         help="Refresh apps whose pricing is older than this (0 = all)")
+    p_price.add_argument("--limit", type=int, default=None, help="Max pages to fetch")
+
     p_wtp = sub.add_parser("wtp", help="Willingness-to-pay report (who pays and is unhappy)")
     p_wtp.add_argument("--genre", type=int, default=None, help="Category genre id")
     p_wtp.add_argument("--top", type=int, default=20, help="How many target apps to list")
@@ -268,6 +274,13 @@ def main(argv=None) -> int:
                 r.term, r.opportunity_score, r.contestability,
                 r.num_mega_incumbents, r.num_strong_incumbents, r.quality_gap_score,
             )
+        return 0
+
+    if args.command == "pricing":
+        from src.pipeline.pricing_scan import run_pricing_scan
+
+        print(run_pricing_scan(country=args.country, max_age_days=args.max_age_days,
+                               limit=args.limit))
         return 0
 
     if args.command == "wtp":
