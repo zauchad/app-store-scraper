@@ -44,6 +44,8 @@ def build_digest(weeks: int = 4) -> str:
     scores = latest_scores_df()
     growth = category_growth_df(weeks=weeks)
 
+    _new_insights(add)
+
     # 1) Heating up (N-week growth)
     add(f"\n## Nisze rosnące ({weeks} tyg.)")
     if not growth.empty and growth["growth_pct"].notna().any():
@@ -112,6 +114,44 @@ def build_digest(weeks: int = 4) -> str:
         add("- _Brak danych._")
 
     return "\n".join(lines)
+
+
+def _new_insights(add) -> None:
+    """Weekly niche shortlist + rising search terms (Apple Ads data)."""
+    try:
+        from src.analysis.brands import cached
+        from src.analysis.term_trends import load_history, rising_terms
+        from src.pipeline.niche_shortlist import latest_shortlist
+    except Exception:  # noqa: BLE001
+        return
+    add("\n## Propozycje nisz tygodnia")
+    try:
+        sl, _ = latest_shortlist("us", limit=10)
+    except Exception:  # noqa: BLE001 - digest must never fail on one section
+        sl = None
+    if sl is not None and not sl.empty:
+        for _, r in sl.iterrows():
+            pop = r["apple_popularity"]
+            pop_s = "< ~50" if pop is None or pop != pop else f"{int(pop)}"
+            add(f"- **{r['term']}** — wynik {r['score']:.0f}, Apple {pop_s}; {r['why']}")
+    else:
+        add("- _Brak — uruchom `term-trends` i `shortlist`._")
+    add("\n## Rosnące frazy (Apple, 4 tyg. vs 8 tyg.)")
+    try:
+        r = rising_terms(load_history("us", weeks=13))
+    except Exception:  # noqa: BLE001
+        r = None
+    if r is not None and not r.empty:
+        brands = cached("us", r["term"].head(300).tolist())
+        # Only terms confirmed as descriptive (not an app / brand name).
+        r = r[[t in brands and not brands[t][0] for t in r["term"]]].head(8)
+        for _, x in r.iterrows():
+            add(f"- **{x['term']}** ({x['genre']}): {x['before']:.0f} → {x['now']:.0f}"
+                + (" 🆕" if x["new"] else ""))
+    else:
+        add("- _Brak historii — uruchom `term-trends`._")
+    if r is not None and r.empty:
+        add("- _Brak sprawdzonych fraz opisowych w tym tygodniu._")
 
 
 def run_digest(weeks: int = 4, send: bool = False) -> str:

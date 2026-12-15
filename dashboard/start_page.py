@@ -353,6 +353,12 @@ def _render_keyword_finder(cc: str, gid: int) -> None:
     if st.session_state.get(hn_key):
         from dashboard.hn_ui import render_hn_demand
         render_hn_demand(seed)
+    gp_key = f"gp_start_{seed}"
+    if st.button(f"🤖 Ile instalacji na Androidzie? (Google Play, „{seed}”)",
+                 key=f"btn_{gp_key}"):
+        st.session_state[gp_key] = True
+    if st.session_state.get(gp_key):
+        _render_play(seed, cc, res)
     n_green = sum(1 for t in good if t.status == "green")
     st.caption(
         f"Sprawdzono {len(res.terms)} z {res.n_candidates} podpowiedzi. "
@@ -392,3 +398,36 @@ def _render_top_terms(gid: int, cc: str) -> None:
                      hide_index=True, width="stretch", height=280,
                      column_config={"Popularność": st.column_config.ProgressColumn(
                          "Popularność", min_value=0, max_value=100, format="%d")})
+
+
+@st.cache_data(ttl=86_400, show_spinner=False)
+def _play_summary(term: str, cc: str):
+    from src.scraper.google_play import search_term
+
+    return search_term(term, country=cc, n=5)
+
+
+def _render_play(seed: str, cc: str, res: FinderResult) -> None:
+    from src.scraper.google_play import android_gap, installs_label
+
+    with st.spinner("Sprawdzam Google Play…"):
+        play = _play_summary(seed, cc)
+    if play is None or not play.apps:
+        st.warning("Google Play nie odpowiedział — spróbuj za chwilę.")
+        return
+    leader = max((t.leader_ratings for t in res.terms if t.term == res.seed), default=0)
+    gap = android_gap(play, leader)
+    a, b, c = st.columns(3)
+    a.metric("Lider na Androidzie", installs_label(play.top_installs) + " instalacji")
+    b.metric("Mediana top 5", installs_label(play.median_installs))
+    c.metric("Z zakupami w apce", f"{play.iap_share:.0%}")
+    st.dataframe(pd.DataFrame([{"Apka": p.name, "Instalacje": installs_label(p.installs),
+                                "Ocena": p.rating, "Ocen": p.ratings,
+                                "Zakupy w apce": "tak" if p.has_iap else "nie", "url": p.url}
+                               for p in play.apps]),
+                 hide_index=True, width="stretch",
+                 column_config={"url": st.column_config.LinkColumn("Link", display_text="↗")})
+    if gap:
+        st.success("Luka iOS: duży popyt na Androidzie, a liderzy na iPhonie są mali.")
+    st.caption("Google Play pokazuje prawdziwe liczby instalacji — Apple nigdy. Duże "
+               "liczby tutaj potwierdzają, że problem jest powszechny.")

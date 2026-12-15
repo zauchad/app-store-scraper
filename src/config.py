@@ -83,6 +83,14 @@ class Settings(BaseSettings):
     # Apple Ads org / ad account id (sent as X-AP-Context: adAccountId=...).
     asa_org_id: str = ""
 
+    # --- Trends, niche shortlist, country gaps (see ROADMAP / README) ---
+    # Weeks of Apple popularity history per country ("cc:weeks,...").
+    trend_countries: str = "us:53,gb:13,de:13"
+    # Countries checked for "popular term, weak / untranslated competition".
+    gap_countries: str = "gb,de,fr,es,it,nl,pl,se"
+    # Max head terms expanded into long-tail per shortlist run (time-bounded).
+    shortlist_heads: int = 40
+
 
     # --- Digest delivery (both optional; free) ---
     slack_webhook_url: str = ""
