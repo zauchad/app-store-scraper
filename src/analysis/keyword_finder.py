@@ -12,9 +12,9 @@ Input: one seed word or phrase describing the job of the app ("invoice",
      field (100 chars) built from the best terms, following Apple's indexing
      rules (no repeated words, commas without spaces, no "app"/category words).
 
-Popularity is a PROXY (autocomplete order), not Apple's search volume. With an
-Apple Ads account the official 5-100 popularity can replace it
-(see src/scraper/search_volume.py).
+Popularity is a PROXY (autocomplete order) unless Apple Ads API credentials are
+configured: then Apple's official 1-100 popularity replaces it for terms Apple
+lists (top ~500 per genre) and caps the rest (see src/scraper/apple_ads.py).
 """
 from __future__ import annotations
 
@@ -46,6 +46,17 @@ STOPWORDS = {
 }
 
 GREEN, YELLOW, RED = "green", "yellow", "red"
+# A term missing from Apple's top-500-per-genre list is less popular than ~50/100:
+# its autocomplete proxy is scaled into 0..0.45.
+UNLISTED_CAP = 0.45
+APPLE_GREEN, APPLE_YELLOW = 18.0, 9.0      # traffic light on the official scale
+
+
+def apple_lookup(terms: List[str], country: str):
+    """Official popularity via Apple Ads (None when not configured/failing)."""
+    from src.scraper.apple_ads import safe_popularity
+
+    return safe_popularity(terms, country)
 
 
 class SearchClient(Protocol):
@@ -68,6 +79,8 @@ class TermResult:
     weak_share: float            # top-10 share rated below 4.3
     branded: bool                # navigational search for one app (skip it)
     top_apps: List[Dict] = field(default_factory=list)
+    apple_popularity: Optional[int] = None   # official 1-100 (Apple Ads), if listed
+    popularity_source: str = "proxy"         # "apple" | "apple-unlisted" | "proxy"
     why: str = ""
 
 
@@ -86,6 +99,7 @@ class FinderResult:
     terms: List[TermResult]
     listing: Optional[ListingDraft]
     n_candidates: int
+    apple_data: bool = False      # official popularity was available
 
 
 # --------------------------------------------------------------------------- #
@@ -101,7 +115,7 @@ def words(text: str) -> List[str]:
 def _singular(w: str) -> str:
     if len(w) > 3 and w.endswith("ies"):
         return w[:-3] + "y"
-    if len(w) > 3 and w.endswith("s") and not w.endswith("ss"):
+    if len(w) > 3 and w.endswith("s") and not w.endswith(("ss", "us", "is")):
         return w[:-1]
     return w
 
@@ -178,7 +192,8 @@ def name_spread(app_lists: Iterable[Sequence]) -> Dict[str, int]:
     for apps in app_lists:
         for a in apps:
             key = getattr(a, "app_id", None) or a.name
-            for w in set(words(a.name)) | {_singular(w) for w in words(a.name)}:
+            # Real words only; callers also check the singular form themselves.
+            for w in set(words(a.name)):
                 seen.setdefault(w, set()).add(key)
     return {w: len(ids) for w, ids in seen.items()}
 
@@ -363,12 +378,26 @@ def build_listing(terms: Sequence[TermResult], brand: str = "",
 # --------------------------------------------------------------------------- #
 def find_terms(seed: str, client: Optional[SearchClient] = None, country: str = "us",
                genre_id: Optional[int] = None, brand: str = "",
-               max_evaluated: int = MAX_EVALUATED) -> FinderResult:
+               max_evaluated: int = MAX_EVALUATED, use_apple: bool = True) -> FinderResult:
     if client is None:
         from src.scraper.itunes_client import ItunesClient
         client = ItunesClient(country=country)
     seed_n = " ".join(words(seed))
     pops = expand_seed(seed_n, client)
+
+    # Official popularity (Apple Ads) when configured. Apple lists only the top
+    # ~500 terms per genre (popularity >= ~50), so an unlisted term is capped.
+    apple = apple_lookup(list(pops), country) if use_apple else None
+    source: Dict[str, str] = {}
+    if apple is not None:
+        for t in pops:
+            if t in apple:
+                pops[t] = round(apple[t].popularity / 100, 3)
+                source[t] = "apple"
+            else:
+                # Keep the autocomplete ordering, but below Apple's listed range.
+                pops[t] = round(pops[t] * UNLISTED_CAP, 3)
+                source[t] = "apple-unlisted"
     ranked = sorted(pops.items(), key=lambda kv: -kv[1])[:max_evaluated]
     seed_words = set(seed_n.split())
 
@@ -384,6 +413,16 @@ def find_terms(seed: str, client: Optional[SearchClient] = None, country: str = 
     spread = name_spread(fetched)
     results = [score_term(term, pop, apps, seed_words, spread=spread)
                for (term, pop), apps in zip(ranked, fetched)]
+    for r in results:
+        r.popularity_source = source.get(r.term, "proxy")
+        if apple is not None and not r.branded:
+            # Official scale is ~0.6x the proxy for long-tail terms: rescale the
+            # traffic light so green still means "worth targeting".
+            r.status = (GREEN if r.opportunity >= APPLE_GREEN else
+                        YELLOW if r.opportunity >= APPLE_YELLOW else RED)
+        if apple is not None and r.term in apple:
+            r.apple_popularity = apple[r.term].popularity
     results.sort(key=lambda r: -r.opportunity)
     listing = build_listing(results, brand=brand, spread=spread)
-    return FinderResult(seed=seed_n, terms=results, listing=listing, n_candidates=len(pops))
+    return FinderResult(seed=seed_n, terms=results, listing=listing, n_candidates=len(pops),
+                        apple_data=apple is not None)

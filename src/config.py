@@ -80,11 +80,8 @@ class Settings(BaseSettings):
     asa_key_id: str = ""
     # PEM inline (with \n) or a path to the .pem file.
     asa_private_key: str = ""
+    # Apple Ads org / ad account id (sent as X-AP-Context: adAccountId=...).
     asa_org_id: str = ""
-    # Popularity endpoint template with {term} and {country} placeholders.
-    asa_popularity_url: str = ""
-    # Optional JSON body template -> switches the call to POST.
-    asa_popularity_body: str = ""
 
     # --- Reddit demand mining (FREE: script app at reddit.com/prefs/apps) ---
     reddit_client_id: str = ""

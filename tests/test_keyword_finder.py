@@ -90,7 +90,8 @@ def test_brand_detection_uses_corpus_spread():
     assert not is_branded([], UPWELL, spread)
 
 
-def test_listing_respects_apple_limits_and_rules():
+def test_listing_respects_apple_limits_and_rules(monkeypatch):
+    monkeypatch.setattr("src.analysis.keyword_finder.apple_lookup", lambda t, c: None)
     res = find_terms("habit tracker", client=FakeClient(), brand="Tally")
     branded = [t.term for t in res.terms if t.branded]
     assert "habit tracker upwell" in branded
@@ -108,3 +109,11 @@ def test_build_listing_none_when_only_brands():
     t = score_term("habit tracker upwell", 0.5, UPWELL, {"habit", "tracker"}, now=NOW,
                    spread=name_spread([UPWELL]))
     assert t.branded and build_listing([t]) is None
+
+
+def test_singular_keeps_us_is_words():
+    from src.analysis.keyword_finder import _singular
+
+    assert _singular("habits") == "habit" and _singular("diaries") == "diary"
+    assert _singular("focus") == "focus" and _singular("analysis") == "analysis"
+    assert _singular("glass") == "glass"
