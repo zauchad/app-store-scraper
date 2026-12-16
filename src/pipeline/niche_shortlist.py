@@ -27,7 +27,7 @@ from sqlalchemy import delete, select
 
 from src.analysis.brands import COMMON, big_developer_words, check_terms
 from src.analysis.keyword_finder import find_terms
-from src.analysis.term_trends import load_history, rising_terms
+from src.analysis.term_trends import MONTHS_PL, load_history, rising_terms, season_of
 from src.config import settings
 from src.db.models import AppPricing, AppSnapshot, NicheCandidate
 from src.db.session import init_db, session_scope
@@ -60,7 +60,13 @@ DESCRIPTIVE = ((COMMON - NOT_A_JOB) | {
     "id", "edit", "editor", "filter", "collage", "resume", "cv", "lesson", "flashcards",
     "quiz", "test", "exam", "prep", "practice", "learning", "kids", "tracker", "maker",
 })
-SKIP_WORDS = {"the", "and", "for", "my", "app", "apps", "free"}
+# Crowded / trust-heavy markets and device-maker companion apps: not niches a
+# solo developer can win.
+SKIP_WORDS = {"vpn", "hp", "epson", "canon", "brother", "samsung", "lg", "sony", "roku",
+              "printer", "login", "casino", "betting"}
+HOLIDAY_WORDS = {"christmas", "xmas", "santa", "elf", "advent", "halloween", "easter",
+                 "thanksgiving", "valentine", "valentines"}
+SEASON_FACTOR = 0.5
 
 
 def money_for(app_ids: Iterable[int], country: str = "us") -> Optional[float]:
@@ -98,6 +104,18 @@ def score(opportunity: float, money: Optional[float], delta: Optional[float],
     return round(s, 1)
 
 
+def is_seasonal(term: str, season: Optional[str] = None) -> bool:
+    return bool(season) or bool(set(term.split()) & HOLIDAY_WORDS)
+
+
+def usable_term(term: str) -> bool:
+    """No skipped markets, no model numbers ("gateway g2", "hpsmart")."""
+    ws = term.split()
+    return not (set(ws) & SKIP_WORDS) and not any(
+        any(c.isdigit() for c in w) and any(c.isalpha() for c in w) for w in ws) \
+        and not any(w.startswith("hp") and w not in ("hp",) for w in ws)
+
+
 def pick_heads(latest, deltas: Dict[tuple, float], n: int) -> List[dict]:
     """Head-term candidates: mid popularity, Latin, short, diversified by genre."""
     rows = []
@@ -105,7 +123,8 @@ def pick_heads(latest, deltas: Dict[tuple, float], n: int) -> List[dict]:
         words = r.term.split()
         if (len(words) == 2 and words[1] in ("app", "login")) or \
                 not (MIN_POP <= r.popularity <= MAX_POP) or len(words) > 4 \
-                or r.genre in SKIP_GENRES or any(ch.isdigit() for ch in r.term):
+                or r.genre in SKIP_GENRES or any(ch.isdigit() for ch in r.term) \
+                or not usable_term(r.term):
             continue
         d = deltas.get((r.genre, r.term))
         # Terms with a job word ("tracker", "calorie", "scanner") are far more
@@ -192,7 +211,9 @@ def build_shortlist(country: str = "us", max_heads: Optional[int] = None,
         except Exception as exc:  # noqa: BLE001
             logger.warning("Shortlist finder failed %r: %s", h["term"], exc)
             continue
-        good = [t for t in res.terms if not t.branded and t.top_apps][:TERMS_PER_HEAD]
+        good = [t for t in res.terms if not t.branded and t.top_apps
+                and usable_term(t.term)][:TERMS_PER_HEAD]
+        season = season_of(load_history(country, weeks=53, term=h["term"]))
         for i, t in enumerate(good):
             ids = [a.get("app_id") for a in t.top_apps]
             money = money_for(ids, country)
@@ -201,8 +222,13 @@ def build_shortlist(country: str = "us", max_heads: Optional[int] = None,
             if use_play and i == 0 and time.time() < deadline:
                 play = google_play.search_term(t.term, country=country, n=5)
                 gap = google_play.android_gap(play, t.leader_ratings)
-            sc = score(t.opportunity, money, delta, gap)
+            seasonal = is_seasonal(t.term, season)
+            # A seasonal peak is not growth: no trend bonus, and half the score.
+            sc = score(t.opportunity, money, None if seasonal else delta, gap)
             why = [t.why]
+            if seasonal:
+                sc = round(sc * SEASON_FACTOR, 1)
+                why.append("sezonowa" + (f" (szczyt: {season})" if season in MONTHS_PL else ""))
             if money is not None:
                 why.append(f"{money:.0%} konkurentów zarabia (IAP / top-grossing)")
             if delta and delta >= 3:
@@ -241,7 +267,14 @@ def latest_shortlist(country: str = "us", limit: int = 100):
             return pd.DataFrame(), None
         rows = s.execute(select(NicheCandidate).where(
             NicheCandidate.country == country, NicheCandidate.run_week == week).order_by(
-            NicheCandidate.score.desc()).limit(limit)).scalars().all()
+            NicheCandidate.score.desc())).scalars().all()
         data = [{c.name: getattr(r, c.name) for c in NicheCandidate.__table__.columns}
                 for r in rows]
-    return pd.DataFrame(data), week
+    df = pd.DataFrame(data)
+    # Overlapping runs can store a term twice; rows saved before a filter was
+    # added are screened again here.
+    df = df[df["term"].map(usable_term)]
+    unmarked = df["term"].map(is_seasonal) & ~df["why"].fillna("").str.contains("sezonowa")
+    df.loc[unmarked, "score"] = (df.loc[unmarked, "score"] * SEASON_FACTOR).round(1)
+    df = df.sort_values("score", ascending=False).drop_duplicates("term")
+    return df.head(limit).reset_index(drop=True), week

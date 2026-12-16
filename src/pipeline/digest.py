@@ -144,7 +144,9 @@ def _new_insights(add) -> None:
     if r is not None and not r.empty:
         brands = cached("us", r["term"].head(300).tolist())
         # Only terms confirmed as descriptive (not an app / brand name).
-        r = r[[t in brands and not brands[t][0] for t in r["term"]]].head(8)
+        # spread >= 3: several apps use the words, so it describes a job.
+        r = r[[t in brands and not brands[t][0] and brands[t][1] >= 3
+               for t in r["term"]]].head(8)
         for _, x in r.iterrows():
             add(f"- **{x['term']}** ({x['genre']}): {x['before']:.0f} → {x['now']:.0f}"
                 + (" 🆕" if x["new"] else ""))

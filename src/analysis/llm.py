@@ -50,6 +50,11 @@ def _throttle() -> None:
     _last_call_ts = time.time()
 
 
+# Used for the rest of the run when the main model is overloaded or hangs.
+FALLBACK_MODEL = "gemini-flash-lite-latest"
+LLM_TIMEOUT_MS = 90_000
+
+
 def _parse_retry_delay(msg: str) -> Optional[float]:
     m = re.search(r"ret[rR]y(?:Delay)?['\":\s]+(?:in\s+)?([\d.]+)s", msg)
     if m:
@@ -102,7 +107,14 @@ class GeminiClient:
 
     def _client_for(self, idx: int):
         if idx not in self._clients:
-            self._clients[idx] = self._genai.Client(api_key=self._keys[idx])
+            from google.genai import types
+
+            # The "-latest" aliases exist only on v1beta; newer SDKs default to
+            # v1 and then every call is a 404 (seen in CI 2026-12-15).
+            self._clients[idx] = self._genai.Client(
+                api_key=self._keys[idx],
+                http_options=types.HttpOptions(api_version="v1beta",
+                                               timeout=LLM_TIMEOUT_MS))
         return self._clients[idx]
 
     def _next_available(self) -> Optional[int]:
@@ -188,9 +200,15 @@ class GeminiClient:
                     time.sleep(min(delay, 60))
                     continue
                 # Temporary overload ("high demand", 503): back off and retry.
-                is_busy = "503" in msg or "UNAVAILABLE" in msg or "high demand" in msg.lower()
+                is_busy = ("503" in msg or "504" in msg or "UNAVAILABLE" in msg
+                           or "high demand" in msg.lower() or "timed out" in msg.lower()
+                           or "timeout" in type(exc).__name__.lower())
                 if is_busy and attempt < retries:
                     delay = 5 * (attempt + 1)
+                    if self.model_name != FALLBACK_MODEL:
+                        logger.warning("%s is overloaded; using %s for this run",
+                                       self.model_name, FALLBACK_MODEL)
+                        self.model_name = FALLBACK_MODEL
                     logger.warning("Gemini overloaded (503) on %s; retrying in %ds [%d/%d]",
                                    key_label, delay, attempt + 1, retries)
                     time.sleep(delay)

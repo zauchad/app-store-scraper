@@ -213,3 +213,40 @@ def test_init_db_retries_when_a_parallel_job_creates_the_same_table(monkeypatch)
     monkeypatch.setattr("time.sleep", lambda s: None)
     sess._create_all_with_retry(object())
     assert calls["n"] == 2
+
+
+def test_shortlist_screens_holiday_vendor_and_model_terms():
+    ok = niche_shortlist.usable_term
+    assert ok("smart lock") and ok("budget planner")
+    assert not ok("secure vpn") and not ok("smart lock gateway g2")
+    assert not ok("hp smart printer app hpsmart")
+    assert niche_shortlist.is_seasonal("free santa tracker")
+    assert niche_shortlist.is_seasonal("budget", "sty") and not niche_shortlist.is_seasonal("budget")
+
+
+def test_llm_client_uses_v1beta_and_falls_back_when_overloaded(monkeypatch):
+    from types import SimpleNamespace
+
+    from src.analysis import llm
+
+    seen = []
+
+    def generate_content(model, contents, config):
+        seen.append(model)
+        if model != llm.FALLBACK_MODEL:
+            raise RuntimeError("503 UNAVAILABLE high demand")
+        return SimpleNamespace(text='{"ok": true}')
+
+    cls = next(c for c in vars(llm).values()
+               if isinstance(c, type) and hasattr(c, "_call_with_retries"))
+    c = cls.__new__(cls)
+    c.model_name, c._clients, c._keys, c._use_thinking_config = "main", {}, ["k"], False
+    opts = {}
+    c._genai = SimpleNamespace(Client=lambda **kw: opts.update(kw) or SimpleNamespace())
+    c._client_for(0)
+    assert opts["http_options"].api_version == "v1beta"
+    monkeypatch.setattr(llm, "_throttle", lambda: None)
+    monkeypatch.setattr(llm.time, "sleep", lambda s: None)
+    client = SimpleNamespace(models=SimpleNamespace(generate_content=generate_content))
+    assert c._call_with_retries(client, "x", 2, "key#1") == {"ok": True}
+    assert seen == ["main", llm.FALLBACK_MODEL]
