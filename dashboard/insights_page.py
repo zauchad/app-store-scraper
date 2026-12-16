@@ -64,8 +64,8 @@ def _rising(cc: str) -> pd.DataFrame:
     if r.empty:
         return r
     brands = cached(cc, r["term"].tolist())
-    r = r.assign(kind=[("marka" if brands[t][0] else "opis") if t in brands else "?"
-                       for t in r["term"]])
+    r = r.assign(kind=[("marka" if brands[t][0] or brands[t][1] < 3 else "opis")
+                       if t in brands else "?" for t in r["term"]])
     return r
 
 
